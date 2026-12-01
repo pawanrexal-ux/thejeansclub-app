@@ -4981,6 +4981,9 @@ function buildDailyExcelWorkbook(dateStr){
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pnlRows), 'PnL Summary');
 
+  // 9-10. Customer-wise Dues + Supplier Pending/Advance (Telegram backup me missing the)
+  _tgAddExtraExcelSheets(wb);
+
   return wb;
 }
 
@@ -5065,6 +5068,7 @@ async function generateDailyPurchaseDashboardPDF(dateStr, asBlob){
       +'</tr></tfoot></table>'
       : '<div style="text-align:center;padding:20px;color:#555;font-size:12px;">✓ Koi pending payment nahi — sab suppliers ko payment ho gayi.</div>')
 
+    + _tgAdvanceSectionHtml()
     +'<div style="text-align:center;margin-top:16px;font-size:9px;color:#666;border-top:1px solid #ddd;padding-top:10px;">Generated: '+new Date().toLocaleString('en-IN')+' | '+escH(biz)+'</div>'
     +'</div>';
 
@@ -5106,6 +5110,216 @@ async function generateDailyPurchaseDashboardPDF(dateStr, asBlob){
     if(!asBlob) showToast('PDF error: '+e.message);
     if(asBlob) throw e;
   }
+}
+
+// ═══════════════ EXTRA TELEGRAM REPORTS: Customer Dues + Supplier Pending/Advance ═══════════════
+// Ye teen cheezein pehle backup file me nahi ja rahi thi:
+//   1) Customer-wise Payment Dues list (customer + amount wise)
+//   2) Purchase Dashboard report (ab Supplier ADVANCE bhi included)
+//   3) Supplier Pending / Advance list
+// Data hamesha taaza (LS se) padha jata hai, aur data-builder functions PDF aur Excel dono me same use hote hain.
+
+// Customer-wise dues: receipts se cross-check karke (screen ke Pending dashboard jaisa), bina data badle.
+function _tgBuildCustomerDues(){
+  var invs = LS.get('invoices') || invoices || [];
+  var recs = LS.get('pendingPayments') || pendingPayments || [];
+  var collected = {};
+  recs.forEach(function(r){ if(!r.invNo) return; collected[r.invNo] = (collected[r.invNo]||0) + (r.paidAmt||0) + (r.discountAmt||0); });
+  var pend = [];
+  invs.forEach(function(i){
+    if(!(i.payStatus==='Pending' || i.payStatus==='Partial')) return;
+    var paid = Math.max(i.paidAmount||0, Math.min(i.total||0, collected[i.invNo]||0));
+    if((i.total||0) - paid <= 0.009) return;               // receipts se poora paid nikla
+    var c = {}; for(var k in i){ c[k] = i[k]; }
+    c.paidAmount = paid;
+    pend.push(c);
+  });
+  var groups = groupPendingByCustomer(pend);
+  var grand = groups.reduce(function(s,g){ return s+g.pend; },0);
+  return {groups:groups, grand:grand, invCount:pend.length};
+}
+
+// Supplier-wise Pending + Advance (Supplier Pending/Advance page jaisa)
+function _tgBuildSupplierPendAdv(){
+  purchases = LS.get('purchases') || purchases || [];
+  supplierPayments = LS.get('supplierPayments') || supplierPayments || [];
+  try{ reconcileSupplierAdvances(true); }catch(e){ console.warn('[TG] reconcile failed', e); }
+  var names = {}, order = [];
+  purchases.forEach(function(p){ var n=String(p.supplier||'Unknown').trim(), k=_supKey(n); if(!names[k]){ names[k]=n; order.push(k); } });
+  supplierPayments.forEach(function(r){ var n=String(r.supplier||'Unknown').trim(), k=_supKey(n); if(!names[k]){ names[k]=n; order.push(k); } });
+  var list = order.map(function(k){ var st=_supStats(names[k]); st.name=names[k]; return st; })
+    .filter(function(x){ return x.pend>0 || x.adv>0; })
+    .sort(function(a,b){ return (b.pend-a.pend) || (b.adv-a.adv); });
+  return {
+    list:list,
+    tPend:list.reduce(function(s,x){return s+x.pend;},0),
+    tAdv:list.reduce(function(s,x){return s+x.adv;},0),
+    nP:list.filter(function(x){return x.pend>0;}).length,
+    nA:list.filter(function(x){return x.adv>0;}).length
+  };
+}
+
+// HTML -> A4 PDF blob (multi-page). Existing generators ke jaisa hi tareeka.
+async function _tgHtmlToPdfBlob(html){
+  var container = document.createElement('div');
+  container.style.cssText = 'position:fixed;left:-9999px;top:0;z-index:-1;width:794px;';
+  container.innerHTML = html;
+  document.body.appendChild(container);
+  try{
+    await new Promise(function(r){ setTimeout(r,100); });
+    var canvas = await html2canvas(container.querySelector('div'), {scale:2,useCORS:true,backgroundColor:'#fff',logging:false,width:794,windowWidth:794});
+    var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    var pw = pdf.internal.pageSize.getWidth();
+    var ph = pdf.internal.pageSize.getHeight();
+    var imgW = pw - 16;
+    var imgH = (canvas.height * imgW) / canvas.width;
+    if(imgH <= ph-16){
+      pdf.addImage(canvas.toDataURL('image/jpeg',0.90),'JPEG',8,8,imgW,imgH);
+    } else {
+      var pxpm = canvas.width/imgW, off=0, pn=0;
+      while(off < canvas.height){
+        if(pn>0) pdf.addPage();
+        var sl = Math.min((ph-16)*pxpm, canvas.height-off);
+        var tc = document.createElement('canvas');
+        tc.width = canvas.width; tc.height = Math.ceil(sl);
+        tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
+        pdf.addImage(tc.toDataURL('image/jpeg',0.90),'JPEG',8,8,imgW,sl/pxpm);
+        off+=sl; pn++;
+      }
+    }
+    return pdf.output('blob');
+  } finally {
+    if(container.parentNode) document.body.removeChild(container);
+  }
+}
+
+function _tgReportHeader(title, subtitle, color){
+  var biz = SETTINGS.biz || 'The Jeans House';
+  return '<div style="border-bottom:2px solid '+color+';padding-bottom:12px;margin-bottom:16px;">'
+    +(LOGO_URL?'<img src="'+LOGO_URL+'" style="width:40px;height:40px;object-fit:contain;vertical-align:middle;margin-right:10px;"/>':'')
+    +'<div style="display:inline-block;vertical-align:middle;">'
+    +'<div style="font-family:Cormorant Garamond,serif;font-size:24px;font-weight:700;color:#1a3a2a;">'+escH(biz)+'</div>'
+    +'<div style="font-size:10px;color:#666;margin-top:2px;">'+title+' — '+subtitle+'</div>'
+    +'</div></div>';
+}
+function _tgReportFooter(){
+  var biz = SETTINGS.biz || 'The Jeans House';
+  return '<div style="text-align:center;margin-top:16px;font-size:9px;color:#666;border-top:1px solid #ddd;padding-top:10px;">Generated: '+new Date().toLocaleString('en-IN')+' | '+escH(biz)+'</div>';
+}
+
+// Customer-wise Payment Dues PDF (customer + amount wise, har customer ke invoices ke saath)
+async function generateCustomerDuesPDF(dateStr){
+  if(!dateStr) dateStr = nowDate();
+  var displayDate = new Date(dateStr).toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  var d = _tgBuildCustomerDues();
+  var rows = d.groups.map(function(g, idx){
+    var head = '<tr style="background:#fff3e0;border-top:2px solid #c45e00;">'
+      +'<td style="padding:7px 8px;font-weight:700;font-size:11px;" colspan="3">'+(idx+1)+'. '+escH(g.name)
+      +(g.phone?' <span style="font-weight:400;color:#666;">· '+escH(g.phone)+'</span>':'')
+      +' <span style="font-weight:400;color:#666;">('+g.invs.length+' invoice'+(g.invs.length>1?'s':'')+')</span></td>'
+      +'<td style="padding:7px 8px;text-align:right;font-size:10px;color:#555;">'+fmt(g.total)+'</td>'
+      +'<td style="padding:7px 8px;text-align:right;font-size:12px;font-weight:700;color:#c45e00;">'+fmt(g.pend)+'</td></tr>';
+    var sorted = g.invs.slice().sort(function(a,b){ return String(a.invDate||'').localeCompare(String(b.invDate||'')); });
+    var det = sorted.map(function(i){
+      var due = (i.total||0)-(i.paidAmount||0);
+      return '<tr style="border-bottom:1px solid #f0f0f0;">'
+        +'<td style="padding:4px 8px 4px 22px;font-size:10px;color:#444;">'+escH(String(i.invNo||''))+'</td>'
+        +'<td style="padding:4px 8px;font-size:10px;color:#444;">'+escH(ddmmyyyy(i.invDate))+'</td>'
+        +'<td style="padding:4px 8px;font-size:10px;color:#444;">'+escH(i.payStatus||'')+'</td>'
+        +'<td style="padding:4px 8px;text-align:right;font-size:10px;color:#444;">'+fmt(i.total)+' <span style="color:#2e7d32;">(paid '+fmt(i.paidAmount||0)+')</span></td>'
+        +'<td style="padding:4px 8px;text-align:right;font-size:10px;color:#c45e00;">'+fmt(due)+'</td></tr>';
+    }).join('');
+    return head+det;
+  }).join('');
+  var html = '<div style="background:#fff;padding:20px;font-family:Arial,sans-serif;width:794px;">'
+    + _tgReportHeader('Customer Payment Dues (Customer-wise)', displayDate, '#c45e00')
+    +'<div style="background:#c45e00;color:#fff;padding:10px 12px;font-weight:700;font-size:13px;display:flex;justify-content:space-between;">'
+    +'<span>⏳ CUSTOMER PAYMENT DUES ('+d.groups.length+' customers, '+d.invCount+' invoices)</span><span>Total: '+fmt(d.grand)+'</span></div>'
+    +(d.groups.length ?
+      '<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#fafafa;">'
+      +'<th style="padding:7px 8px;text-align:left;font-size:9px;">Customer / Invoice</th>'
+      +'<th style="padding:7px 8px;text-align:left;font-size:9px;">Date</th>'
+      +'<th style="padding:7px 8px;text-align:left;font-size:9px;">Status</th>'
+      +'<th style="padding:7px 8px;text-align:right;font-size:9px;">Bill Amount</th>'
+      +'<th style="padding:7px 8px;text-align:right;font-size:9px;">Due</th></tr></thead><tbody>'+rows+'</tbody>'
+      +'<tfoot><tr style="background:#fff3e0;border-top:2px solid #c45e00;"><td colspan="4" style="padding:8px;font-weight:700;font-size:11px;color:#c45e00;">★ GRAND TOTAL DUE</td>'
+      +'<td style="padding:8px;text-align:right;font-weight:700;font-size:13px;color:#c45e00;">'+fmt(d.grand)+'</td></tr></tfoot></table>'
+      : '<div style="text-align:center;padding:20px;color:#555;font-size:12px;">✓ Kisi customer ka payment due nahi hai.</div>')
+    + _tgReportFooter() + '</div>';
+  return _tgHtmlToPdfBlob(html);
+}
+
+// Supplier Pending / Advance list PDF
+async function generateSupplierPendAdvPDF(dateStr){
+  if(!dateStr) dateStr = nowDate();
+  var displayDate = new Date(dateStr).toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  var d = _tgBuildSupplierPendAdv();
+  var rows = d.list.map(function(x, idx){
+    return '<tr style="border-bottom:1px solid #eee;">'
+      +'<td style="padding:8px;font-size:10px;color:#666;">'+(idx+1)+'</td>'
+      +'<td style="padding:8px;font-weight:700;font-size:11px;">'+escH(x.name)+'</td>'
+      +'<td style="padding:8px;text-align:center;font-size:11px;">'+x.purs.length+'</td>'
+      +'<td style="padding:8px;text-align:right;font-size:11px;">'+fmt(x.amt)+'</td>'
+      +'<td style="padding:8px;text-align:right;font-weight:700;font-size:12px;color:#c45e00;">'+(x.pend>0?fmt(x.pend):'—')+'</td>'
+      +'<td style="padding:8px;text-align:right;font-weight:700;font-size:12px;color:#2e7d32;">'+(x.adv>0?fmt(x.adv):'—')+'</td></tr>';
+  }).join('');
+  var html = '<div style="background:#fff;padding:20px;font-family:Arial,sans-serif;width:794px;">'
+    + _tgReportHeader('Supplier Pending / Advance List', displayDate, '#1565c0')
+    +'<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px;">'
+    +'<div style="background:#fff3e0;border-left:3px solid #c45e00;padding:10px;text-align:center;"><div style="font-size:9px;text-transform:uppercase;color:#555;margin-bottom:3px;">Total Pending (dena hai)</div><div style="font-size:18px;font-weight:700;color:#c45e00;">'+fmt(d.tPend)+'</div><div style="font-size:9px;color:#777;">'+d.nP+' supplier'+(d.nP===1?'':'s')+'</div></div>'
+    +'<div style="background:#e8f5e9;border-left:3px solid #2e7d32;padding:10px;text-align:center;"><div style="font-size:9px;text-transform:uppercase;color:#555;margin-bottom:3px;">Total Advance (supplier ke paas jama)</div><div style="font-size:18px;font-weight:700;color:#2e7d32;">'+fmt(d.tAdv)+'</div><div style="font-size:9px;color:#777;">'+d.nA+' supplier'+(d.nA===1?'':'s')+'</div></div>'
+    +'</div>'
+    +(d.list.length ?
+      '<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#e3f2fd;">'
+      +'<th style="padding:8px;text-align:left;font-size:9px;">#</th>'
+      +'<th style="padding:8px;text-align:left;font-size:9px;">Supplier</th>'
+      +'<th style="padding:8px;text-align:center;font-size:9px;">Purchases</th>'
+      +'<th style="padding:8px;text-align:right;font-size:9px;">Total Purchase</th>'
+      +'<th style="padding:8px;text-align:right;font-size:9px;">Pending</th>'
+      +'<th style="padding:8px;text-align:right;font-size:9px;">Advance</th></tr></thead><tbody>'+rows+'</tbody>'
+      +'<tfoot><tr style="background:#e3f2fd;border-top:2px solid #1565c0;"><td colspan="4" style="padding:8px;font-weight:700;font-size:11px;color:#1565c0;">★ GRAND TOTAL</td>'
+      +'<td style="padding:8px;text-align:right;font-weight:700;font-size:13px;color:#c45e00;">'+fmt(d.tPend)+'</td>'
+      +'<td style="padding:8px;text-align:right;font-weight:700;font-size:13px;color:#2e7d32;">'+fmt(d.tAdv)+'</td></tr></tfoot></table>'
+      : '<div style="text-align:center;padding:20px;color:#555;font-size:12px;">✓ Koi pending ya advance nahi — sab clear hai.</div>')
+    + _tgReportFooter() + '</div>';
+  return _tgHtmlToPdfBlob(html);
+}
+
+// Extra Excel sheets (same data as the PDFs) — buildDailyExcelWorkbook ke end me add hote hain
+function _tgAddExtraExcelSheets(wb){
+  try{
+    var cd = _tgBuildCustomerDues();
+    var cr = [['Customer','Phone','Invoice No','Invoice Date','Status','Bill Amount','Paid','Due']];
+    cd.groups.forEach(function(g){
+      g.invs.slice().sort(function(a,b){ return String(a.invDate||'').localeCompare(String(b.invDate||'')); }).forEach(function(i){
+        cr.push([g.name, g.phone||'', i.invNo, i.invDate, i.payStatus, i.total||0, i.paidAmount||0, (i.total||0)-(i.paidAmount||0)]);
+      });
+      cr.push([g.name+' — TOTAL','','','','',g.total,g.total-g.pend,g.pend]);
+    });
+    cr.push(['GRAND TOTAL DUE','','','','','','',cd.grand]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cr), 'Customer Dues');
+  }catch(e){ console.warn('[TG] customer dues sheet failed', e); }
+  try{
+    var sd = _tgBuildSupplierPendAdv();
+    var sr = [['Supplier','Purchases','Total Purchase','Pending','Advance']];
+    sd.list.forEach(function(x){ sr.push([x.name, x.purs.length, x.amt, x.pend, x.adv]); });
+    sr.push(['GRAND TOTAL','','',sd.tPend,sd.tAdv]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sr), 'Supplier Pending-Advance');
+  }catch(e){ console.warn('[TG] supplier pending/advance sheet failed', e); }
+}
+
+// Purchase Dashboard PDF ke liye: Supplier Advance table (supplier ke paas jama paisa)
+function _tgAdvanceSectionHtml(){
+  try{
+    var d = _tgBuildSupplierPendAdv();
+    var adv = d.list.filter(function(x){ return x.adv>0; }).sort(function(a,b){ return b.adv-a.adv; });
+    var h = '<div style="background:#2e7d32;color:#fff;padding:10px 12px;font-weight:700;font-size:13px;display:flex;justify-content:space-between;margin-top:18px;">'
+      +'<span>💲 SUPPLIER ADVANCE ('+adv.length+' suppliers)</span><span>Total: '+fmt(d.tAdv)+'</span></div>';
+    if(!adv.length) return h+'<div style="text-align:center;padding:14px;color:#555;font-size:12px;">Kisi supplier ka advance jama nahi hai.</div>';
+    return h+'<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#e8f5e9;"><th style="padding:8px;text-align:left;font-size:9px;">Supplier</th><th style="padding:8px;text-align:right;font-size:9px;">Advance Balance</th></tr></thead><tbody>'
+      +adv.map(function(x){ return '<tr style="border-bottom:1px solid #eee;"><td style="padding:8px;font-weight:700;font-size:11px;">'+escH(x.name)+'</td><td style="padding:8px;text-align:right;font-weight:700;font-size:12px;color:#2e7d32;">'+fmt(x.adv)+'</td></tr>'; }).join('')
+      +'</tbody><tfoot><tr style="background:#e8f5e9;border-top:2px solid #2e7d32;"><td style="padding:8px;font-weight:700;font-size:11px;color:#2e7d32;">★ TOTAL ADVANCE</td><td style="padding:8px;text-align:right;font-weight:700;font-size:13px;color:#2e7d32;">'+fmt(d.tAdv)+'</td></tr></tfoot></table>';
+  }catch(e){ console.warn('[TG] advance section failed', e); return ''; }
 }
 
 // Small filename-safe helper (mirrors the pattern already used elsewhere: replace / with _)
@@ -5209,15 +5423,33 @@ async function buildDailyReportZip(dateStr){
   if(!dateStr) dateStr = nowDate();
   var folder = ddmmyyyy(dateStr);
 
-  // Generate all summary PDFs
-  var pdfBlob = await generateDailyPDF(dateStr, true);
-  var invPdfBlob = await downloadInventoryPDF(true);
-  var pnlPdfBlob = await generateDailyPnLPDF(dateStr, true);
-  var expPdfBlob = await generateDailyExpensesPDF(dateStr, true);
-  var invLogPdfBlob = await generateDailyInventoryLogPDF(dateStr, true);
-  var editLogPdfBlob = await generateDailyEditLogPDF(dateStr, true);
-  var purDashPdfBlob = await generateDailyPurchaseDashboardPDF(dateStr, true); // Purchase Dashboard + Supplier Pending Payments
-  
+  // Data fresh karo — supplier advance/pending sahi aaye
+  try{
+    purchases = LS.get('purchases') || purchases || [];
+    supplierPayments = LS.get('supplierPayments') || supplierPayments || [];
+    invoices = LS.get('invoices') || invoices || [];
+    pendingPayments = LS.get('pendingPayments') || pendingPayments || [];
+  }catch(e){ console.warn('[Zip] data refresh failed', e); }
+
+  // Har summary report alag try/catch me — ek report fail ho to baaki ZIP me phir bhi jayein
+  var _repFail = [];
+  async function _safeRep(label, fn){
+    for(var a=0; a<2; a++){
+      try{ var b = await fn(); if(b) return b; }catch(e){ console.error('[Zip] '+label+' failed (try '+(a+1)+')', e); }
+      await new Promise(function(r){ setTimeout(r, 400); });
+    }
+    _repFail.push(label); return null;
+  }
+  var pdfBlob = await _safeRep('Daily Report', function(){ return generateDailyPDF(dateStr, true); });
+  var invPdfBlob = await _safeRep('Inventory Report', function(){ return downloadInventoryPDF(true); });
+  var pnlPdfBlob = await _safeRep('PnL Report', function(){ return generateDailyPnLPDF(dateStr, true); });
+  var expPdfBlob = await _safeRep('Expenses Report', function(){ return generateDailyExpensesPDF(dateStr, true); });
+  var invLogPdfBlob = await _safeRep('Inventory Log', function(){ return generateDailyInventoryLogPDF(dateStr, true); });
+  var editLogPdfBlob = await _safeRep('Edit Log', function(){ return generateDailyEditLogPDF(dateStr, true); });
+  var purDashPdfBlob = await _safeRep('Purchase Dashboard', function(){ return generateDailyPurchaseDashboardPDF(dateStr, true); }); // Purchase Dashboard + Supplier Pending/Advance
+  var custDuesPdfBlob = await _safeRep('Customer Payment Dues', function(){ return generateCustomerDuesPDF(dateStr); });
+  var supPendAdvPdfBlob = await _safeRep('Supplier Pending-Advance', function(){ return generateSupplierPendAdvPDF(dateStr); });
+
   // Generate Excel
   var wb = buildDailyExcelWorkbook(dateStr);
   var xlsxArr = XLSX.write(wb, {bookType:'xlsx', type:'array'});
@@ -5226,13 +5458,15 @@ async function buildDailyReportZip(dateStr){
   // Create zip with date folder
   var zip = new JSZip();
   var dayFolder = zip.folder(folder);
-  dayFolder.file('1_Daily_Report.pdf', pdfBlob);           // Main report (invoices, receipts, purchases, expenses)
-  dayFolder.file('2_Inventory_Report.pdf', invPdfBlob);    // Inventory snapshot
-  dayFolder.file('3_PnL_Report.pdf', pnlPdfBlob);          // Profit & Loss
-  dayFolder.file('4_Expenses_Report.pdf', expPdfBlob);     // Expenses breakdown
-  dayFolder.file('5_Inventory_Log.pdf', invLogPdfBlob);    // Stock movement log (IN/OUT) for the day
-  dayFolder.file('6_Edit_Log.pdf', editLogPdfBlob);        // Invoice/receipt edit audit log for the day
-  dayFolder.file('7_Purchase_Dashboard_Report.pdf', purDashPdfBlob); // Purchase Dashboard KPIs + Supplier Pending Payments (all-time snapshot)
+  if(pdfBlob) dayFolder.file('1_Daily_Report.pdf', pdfBlob);           // Main report (invoices, receipts, purchases, expenses)
+  if(invPdfBlob) dayFolder.file('2_Inventory_Report.pdf', invPdfBlob);    // Inventory snapshot
+  if(pnlPdfBlob) dayFolder.file('3_PnL_Report.pdf', pnlPdfBlob);          // Profit & Loss
+  if(expPdfBlob) dayFolder.file('4_Expenses_Report.pdf', expPdfBlob);     // Expenses breakdown
+  if(invLogPdfBlob) dayFolder.file('5_Inventory_Log.pdf', invLogPdfBlob);    // Stock movement log (IN/OUT) for the day
+  if(editLogPdfBlob) dayFolder.file('6_Edit_Log.pdf', editLogPdfBlob);        // Invoice/receipt edit audit log for the day
+  if(purDashPdfBlob) dayFolder.file('7_Purchase_Dashboard_Report.pdf', purDashPdfBlob); // Purchase Dashboard KPIs + Supplier Pending + Advance
+  if(custDuesPdfBlob) dayFolder.file('8_Customer_Payment_Dues.pdf', custDuesPdfBlob);   // Customer-wise payment dues (customer + amount wise)
+  if(supPendAdvPdfBlob) dayFolder.file('9_Supplier_Pending_Advance.pdf', supPendAdvPdfBlob); // Supplier pending + advance list
   dayFolder.file('Daily_Data.xlsx', xlsxBlob);             // All data as Excel sheets
 
   // ── Today's individual Invoices (invoice-no wise) ──
@@ -5374,7 +5608,8 @@ async function buildDailyReportZip(dateStr){
     invOK: invOK, invFail: invFail, invTotal: dayInvs.length, invFailNames: invFailNames,
     recOK: recOK, recFail: recFail, recTotal: dayRecs.length, recFailNames: recFailNames,
     spOK: spOK, spFail: spFail, spTotal: daySupPay.length, spFailNames: spFailNames,
-    retexOK: retexOK, retexFail: retexFail, retexTotal: dayRetex.length, retexFailNames: retexFailNames
+    retexOK: retexOK, retexFail: retexFail, retexTotal: dayRetex.length, retexFailNames: retexFailNames,
+    repFail: _repFail
   };
 }
 
@@ -5544,7 +5779,7 @@ function sendTelegramBackup(silent, dateStr, isAutoSend){
       var daySupPayC = (LS.get('supplierPayments')||[]).filter(function(r){ return r.date===dateStr; });
       var dayRetexC = (LS.get('returns')||returns||[]).filter(function(r){ return r.date===dateStr; });
       var failNote = '';
-      var totalFail = (built.invFail||0) + (built.recFail||0) + (built.spFail||0) + (built.retexFail||0);
+      var totalFail = (built.invFail||0) + (built.recFail||0) + (built.spFail||0) + (built.retexFail||0) + ((built.repFail||[]).length);
       if(totalFail > 0){
         failNote = '\n⚠️ PDF nahi ban paye: ';
         var parts = [];
@@ -5563,8 +5798,9 @@ function sendTelegramBackup(silent, dateStr, isAutoSend){
         + '📊 Data check: Purchases ' + (purchases||[]).filter(function(p){ return p.date===dateStr; }).length
         + ' | Expenses ' + (expenses||[]).filter(function(e){ return e.date===dateStr; }).length
         + ' | Sync: ' + (_freshInfo && _freshInfo.skipped ? 'local only' : (_freshInfo && _freshInfo.ok ? ('✓ fresh ' + (_freshInfo.at ? _freshInfo.at.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '') ) : '⚠️ not fresh')) + '\n'
-        + '📁 Folder: ' + built.folder + ' (Invoices, Receipts, Inventory Log, Edit Log, PDF + Excel)'
+        + '📁 Folder: ' + built.folder + ' (Invoices, Receipts, Purchase Dashboard, Customer Dues, Supplier Pending/Advance, PDF + Excel)'
         + failNote;
+      if(built.repFail && built.repFail.length){ caption += '\n⚠️ Report nahi ban paye: ' + built.repFail.join(', '); }
       if(caption.length > 1020) caption = caption.slice(0, 1017) + '...';
 
       var fd = new FormData();
