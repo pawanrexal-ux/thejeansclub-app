@@ -1804,7 +1804,8 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
         <div class="stats-grid">
           <div class="stat-card red"><div class="stat-label">Dead Items</div><div class="stat-value" id="ds-count" style="color:#e74c3c;">0</div></div>
           <div class="stat-card"><div class="stat-label">Dead Qty</div><div class="stat-value" id="ds-qty">0</div></div>
-          <div class="stat-card gold"><div class="stat-label">Dead Stock Amount</div><div class="stat-value" id="ds-amt">Rs.0</div></div>
+          <div class="stat-card gold" id="ds-amt-card-p"><div class="stat-label" id="ds-amt-label-p">Dead Stock Amount (Purchase)</div><div class="stat-value" id="ds-amt">Rs.0</div></div>
+          <div class="stat-card gold" id="ds-amt-card-s"><div class="stat-label">Dead Stock Amount (Selling)</div><div class="stat-value" id="ds-amt-s">Rs.0</div></div>
         </div>
         <div class="card" style="margin-bottom:12px;">
           <div class="card-head" style="background:linear-gradient(135deg,#5d4037,#8d6e63);">
@@ -1813,6 +1814,7 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
           </div>
           <div class="card-body" style="padding:12px;">
             <div id="ds-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"></div>
+            <div id="ds-rate-wrap" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <input type="text" id="ds-search" oninput="renderDeadStock()" placeholder="Item search..." style="flex:2;min-width:140px;padding:9px 12px;background:var(--ow);border:1px solid var(--bdr);font-size:13px;font-family:Arial,sans-serif;outline:none;">
               <select id="ds-cat" onchange="renderDeadStock()" style="flex:1;min-width:110px;padding:9px 12px;background:var(--ow);border:1px solid var(--bdr);font-size:13px;font-family:Arial,sans-serif;outline:none;"><option value="">All Category</option></select>
@@ -2243,9 +2245,15 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
         </div>
         <div class="set-section" id="ds-set-section"><div class="set-head">&#128164; Dead Stock Settings</div>
           <div class="set-body">
-            <div class="ig"><label>Minimum Sale Qty (selected period me)</label>
-              <div style="display:flex;gap:6px;"><input type="number" inputmode="numeric" id="ds-set-minqty" min="1" placeholder="1" style="flex:1;min-width:0;font-family:Arial,sans-serif;"/><button class="btn btn-gold" style="padding:8px 14px;" onclick="dsSaveMinQty()">Save</button></div></div>
-            <p style="font-size:11px;color:var(--mu);margin-top:6px;font-family:Arial,sans-serif;line-height:1.5;">Dead Stock page par jo period (7/15/30/60/90 din) choose karoge, usme agar kisi item ki sale is qty se <b>kam</b> hui to wo Dead Stock maana jaayega. Jaise 5 set karne par 30 din me 5 pcs se kam bikne wala item dead dikhega. Default 1 = bilkul nahi bika.</p>
+            <div class="ig"><label>Har period ki Minimum Sale Qty (pcs)</label></div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="flex:1;font-size:13px;font-weight:700;font-family:Arial,sans-serif;">7 Days</span><input type="number" inputmode="numeric" id="ds-set-q-d7" min="1" placeholder="1" style="width:110px;min-width:0;font-family:Arial,sans-serif;"/></div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="flex:1;font-size:13px;font-weight:700;font-family:Arial,sans-serif;">15 Days</span><input type="number" inputmode="numeric" id="ds-set-q-d15" min="1" placeholder="1" style="width:110px;min-width:0;font-family:Arial,sans-serif;"/></div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="flex:1;font-size:13px;font-weight:700;font-family:Arial,sans-serif;">30 Days</span><input type="number" inputmode="numeric" id="ds-set-q-d30" min="1" placeholder="1" style="width:110px;min-width:0;font-family:Arial,sans-serif;"/></div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="flex:1;font-size:13px;font-weight:700;font-family:Arial,sans-serif;">60 Days</span><input type="number" inputmode="numeric" id="ds-set-q-d60" min="1" placeholder="1" style="width:110px;min-width:0;font-family:Arial,sans-serif;"/></div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="flex:1;font-size:13px;font-weight:700;font-family:Arial,sans-serif;">90 Days</span><input type="number" inputmode="numeric" id="ds-set-q-d90" min="1" placeholder="1" style="width:110px;min-width:0;font-family:Arial,sans-serif;"/></div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span style="flex:1;font-size:13px;font-weight:700;font-family:Arial,sans-serif;">90 se upar:<br><input type="number" inputmode="numeric" id="ds-set-abovedays" min="91" max="3650" placeholder="180" style="width:80px;min-width:0;margin-top:4px;font-family:Arial,sans-serif;"/> Days</span><input type="number" inputmode="numeric" id="ds-set-q-above" min="1" placeholder="1" style="width:110px;min-width:0;font-family:Arial,sans-serif;"/></div>
+            <button class="btn btn-gold btn-full" onclick="dsSaveMinQty()">Save</button>
+            <p style="font-size:11px;color:var(--mu);margin-top:8px;font-family:Arial,sans-serif;line-height:1.5;">Dead Stock page par jo period choose karoge, uski apni qty lagegi. Us period me item ki sale is qty se <b>kam</b> hui to wo Dead Stock maana jaayega. Default 1 = bilkul nahi bika.</p>
           </div>
         </div>
         <div class="set-section"><div class="set-head">&#128070; Fingerprint Login</div>
@@ -6231,6 +6239,7 @@ var STAFF_PERMISSION_DEFS = [
   { key:'inventory',      label:'Stock Manager',        navLabel:'Stock Manager',       defaultOn:false, icon:'📦' },
   { key:'invreport',      label:'Inventory Report',     navLabel:'Inventory Report',    defaultOn:false, icon:'📈' },
   { key:'lowlist',        label:'Low Item List',        navLabel:'Low Item List',       defaultOn:true,  icon:'⚠️' },
+  { key:'deadstock',      label:'Dead Stock (amount/rate hidden)', navLabel:'Dead Stock', defaultOn:true,  icon:'💤' },
   { key:'costing',        label:'Cost Calculator',      navLabel:'Cost Calculator',     defaultOn:false, icon:'💰' },
   { key:'salesreport',    label:'Sales Report',         navLabel:'Sales Report',        defaultOn:false, icon:'📈' },
   { key:'pnl',            label:'P&L Dashboard',        navLabel:'P&L Dashboard',       defaultOn:false, icon:'💵' },
@@ -6260,7 +6269,7 @@ function staffCanAccess(page){
   // Settings always blocked for staff
   if(page === 'settings') return false;
   // pnl, profitreport, editlog, loginlog, supplierpay, suppaypreview always blocked for staff
-  if(page === 'pnl' || page === 'deadstock' || page === 'profitreport' || page === 'editlog' || page === 'loginlog' || page === 'acctledger' || page === 'creditlimit') return false;
+  if(page === 'pnl' || page === 'profitreport' || page === 'editlog' || page === 'loginlog' || page === 'acctledger' || page === 'creditlimit') return false;
   if(page === 'supplierpay' || page === 'suppaypreview' || page === 'supplierpending' || page === 'supplierhistory') return false;
   return STAFF_PERMISSIONS[page] !== false; // default allow if not in defs
 }
@@ -7086,7 +7095,7 @@ function navTo(page, el, mi){
   if(page==='payments') ensureFullDataLoaded(renderPayments);
   if(page==='inventory') renderInventory();
   if(page==='lowlist'){ if(!staffCanAccess('lowlist')){showToast('⛔ Access Denied');navTo('invoice',null);return;} renderLowList(); }
-  if(page==='deadstock'){ if(!staffCanAccess('deadstock')){showToast('⛔ Access Denied — Dead Stock sirf Admin ke liye hai');navTo('invoice',null);return;} ensureFullDataLoaded(function(){ renderDeadStock(); if(SYNC_KEY && getFirebaseUrl() && navigator.onLine) _deltaSync().then(function(){ if(currentPage==='deadstock') renderDeadStock(); }).catch(function(){}); }); }
+  if(page==='deadstock'){ if(!staffCanAccess('deadstock')){showToast('⛔ Access Denied — Admin ne Dead Stock block kiya hai');navTo('invoice',null);return;} ensureFullDataLoaded(function(){ renderDeadStock(); if(SYNC_KEY && getFirebaseUrl() && navigator.onLine) _deltaSync().then(function(){ if(currentPage==='deadstock') renderDeadStock(); }).catch(function(){}); }); }
   if(page==='costing') calcCost();
   if(page==='salesreport') ensureFullDataLoaded(renderSalesReport);
   if(page==='profitreport'){ if(!staffCanAccess('profitreport')){showToast('⛔ Access Denied — Item Profit sirf Admin ke liye hai');navTo('invoice',null);return;} ensureFullDataLoaded(renderProfitReport); }
@@ -10897,33 +10906,62 @@ function renderInventory(){
 // Dead stock = jo item (qty > 0) pichhle N din mein ek bhi baar nahi bika.
 // Amount = Qty x Rate (Rate = item ki cost/purchase rate).
 var DS_DAYS = 30;
-function dsMinQty(){ var v = parseInt(LS.get('deadStockMinQty')); return (v >= 1) ? v : 1; }
-function dsLoadMinQty(){ var e = document.getElementById('ds-set-minqty'); if(e) e.value = dsMinQty(); }
+var DS_BASE = [7,15,30,60,90];
+var DS_KEYS = ['d7','d15','d30','d60','d90','above'];   // 'above' = 90 din se upar wala period
+// Config: {qty:{d7,d15,d30,d60,d90,above}, aboveDays}. Purani single qty (deadStockMinQty) fallback hai.
+function dsCfgFrom(c, fallback){
+  c = c || {};
+  var fb = parseInt(fallback); if(!(fb >= 1)) fb = 1;
+  var out = {qty:{}, aboveDays: parseInt(c.aboveDays)};
+  if(!(out.aboveDays > 90)) out.aboveDays = 180;
+  DS_KEYS.forEach(function(k){ var v = parseInt(c.qty && c.qty[k]); out.qty[k] = (v >= 1) ? v : fb; });
+  return out;
+}
+function dsCfg(){ return dsCfgFrom(LS.get('deadStockCfg'), LS.get('deadStockMinQty')); }
+function dsMinQty(days){ days = days || DS_DAYS; return dsCfg().qty[days > 90 ? 'above' : 'd'+days] || 1; }
+function dsOptions(){ return DS_BASE.concat([dsCfg().aboveDays]); }
+function dsFillInputs(c){
+  DS_KEYS.forEach(function(k){ var e = document.getElementById('ds-set-q-'+k); if(e) e.value = c.qty[k]; });
+  var d = document.getElementById('ds-set-abovedays'); if(d) d.value = c.aboveDays;
+}
+function dsLoadMinQty(){ dsFillInputs(dsCfg()); }
+// Nayi config lagao: "90 se upar" wala chip selected ho to uske din bhi update karo
+function dsApplyCfg(c){
+  var wasAbove = DS_DAYS > 90;
+  LS.set('deadStockCfg', c);
+  if(wasAbove) DS_DAYS = c.aboveDays;
+  if(currentPage === 'deadstock') renderDeadStock();
+}
 function dsSaveMinQty(){
-  var e = document.getElementById('ds-set-minqty');
-  var v = parseInt(e && e.value);
-  if(!(v >= 1)){ showToast('Qty kam se kam 1 honi chahiye'); return; }
-  LS.set('deadStockMinQty', v);
+  var c = {qty:{}, aboveDays:0}, bad = false;
+  DS_KEYS.forEach(function(k){
+    var v = Number((document.getElementById('ds-set-q-'+k)||{}).value);
+    if(!(v >= 1) || v !== Math.floor(v)) bad = true;
+    c.qty[k] = v;
+  });
+  if(bad){ showToast('Har period me qty 1 ya usse zyada (poora number) bharein'); return; }
+  c.aboveDays = Number((document.getElementById('ds-set-abovedays')||{}).value);
+  if(!(c.aboveDays >= 91 && c.aboveDays <= 3650) || c.aboveDays !== Math.floor(c.aboveDays)){ showToast('"90 se upar" ke din 91 se 3650 ke beech rakhein'); return; }
+  dsApplyCfg(c);
   _dsEditSeq++;
   localStorage.setItem('ac_dsPending', '1');   // cloud tak pahunchne tak yaad rakho (offline save bhi)
-  showToast('Dead Stock minimum sale qty = '+v+' save ho gayi');
-  pushDsConfig().then(function(ok){ if(ok) showToast('✓ Dead Stock setting sabhi devices ke liye sync ho gayi'); });
+  showToast('Dead Stock settings save ho gayi');
+  pushDsConfig().then(function(ok){ if(ok) showToast('✓ Dead Stock settings sabhi devices ke liye sync ho gayi'); });
 }
 
-// ===== DEAD STOCK SETTING SYNC (/thejeans/KEY/deadstock) =====
-// Dead Stock list stock + invoices + stockMovLog se banti hai (ye pehle se sync hote hain), lekin
-// "Minimum Sale Qty" sirf usi device par save hoti thi — isliye har device par list alag dikhti thi.
-// Ab ye ek chhote alag Firebase node se sabhi devices par sync hoti hai.
+// ===== DEAD STOCK SETTING SYNC (/thejeans/KEY/deadstockCfg) =====
+// Dead Stock list stock + invoices + stockMovLog se banti hai (ye pehle se sync hote hain).
+// Period-wise minimum qty ek chhote alag Firebase node se sabhi devices par sync hoti hai.
 var _dsEditSeq = 0, _dsPushChain = Promise.resolve();
-function getDsPath(){ return getFirebaseUrl() + '/thejeans/' + SYNC_KEY + '/deadstock.json'; }
+function getDsPath(){ return getFirebaseUrl() + '/thejeans/' + SYNC_KEY + '/deadstockCfg.json'; }
 function pushDsConfig(){
   // Ek ke baad ek push — taaki purani value baad mein pahunch kar nayi ko overwrite na kare
   _dsPushChain = _dsPushChain.then(async function(){
     if(localStorage.getItem('ac_dsPending') !== '1') return false;
     if(!SYNC_KEY || !getFirebaseUrl() || !navigator.onLine || !_IDB_ENGINE.isReady()) return false;
-    var seq = _dsEditSeq;
+    var seq = _dsEditSeq, c = dsCfg();
     var res = await fetch(getDsPath(), { method:'PUT', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ minQty: dsMinQty(), updatedAt: {'.sv':'timestamp'}, by: DEVICE_ID }) });
+      body: JSON.stringify({ qty: c.qty, aboveDays: c.aboveDays, updatedAt: {'.sv':'timestamp'}, by: DEVICE_ID }) });
     if(!res.ok){ console.log('[DeadStock] push failed:', res.status); return false; }
     if(seq === _dsEditSeq) localStorage.removeItem('ac_dsPending');
     return true;
@@ -10939,21 +10977,34 @@ async function pullDsConfig(){
   var c = await res.json();
   if(seq !== _dsEditSeq) return;   // is beech user ne nayi value save ki — purana jawab ignore
   if(!c){
-    // Cloud par abhi kuch nahi: is device par pehle se saved value ho to upload kar do
-    if(LS.get('deadStockMinQty') != null){ localStorage.setItem('ac_dsPending', '1'); await pushDsConfig(); }
+    // Naya node khali: purani single qty (cloud ya is device ki) ko sabhi periods me bhar kar upload karo
+    var legacy = null;
+    var r2 = await fetch(getFirebaseUrl() + '/thejeans/' + SYNC_KEY + '/deadstock.json?t=' + Date.now());
+    if(!r2.ok) return;
+    var old = await r2.json();
+    if(seq !== _dsEditSeq) return;
+    if(old && parseInt(old.minQty) >= 1) legacy = parseInt(old.minQty);
+    if(legacy === null && !LS.get('deadStockCfg') && LS.get('deadStockMinQty') == null) return;
+    dsApplyCfg(legacy !== null ? dsCfgFrom(null, legacy) : dsCfg());
+    dsRefreshInputs();
+    localStorage.setItem('ac_dsPending', '1');
+    await pushDsConfig();
     return;
   }
-  var v = parseInt(c.minQty);
-  if(!(v >= 1) || v === parseInt(LS.get('deadStockMinQty'))) return;
-  var changed = (v !== dsMinQty());
-  LS.set('deadStockMinQty', v);
-  if(!changed) return;
-  var inp = document.getElementById('ds-set-minqty');
-  if(inp && document.activeElement !== inp) inp.value = v;
-  if(currentPage === 'deadstock') renderDeadStock();
+  var n = dsCfgFrom(c, 1), cur = LS.get('deadStockCfg');
+  if(cur && JSON.stringify(dsCfgFrom(cur, 1)) === JSON.stringify(n)) return;
+  dsApplyCfg(n);
+  dsRefreshInputs();
 }
-var DS_OPTIONS = [7,15,30,60,90];
+function dsRefreshInputs(){
+  var a = document.activeElement;
+  if(!(a && String(a.id).indexOf('ds-set-') === 0)) dsLoadMinQty();   // user type kar raha ho to mat chhedo
+}
+
 function dsSetDays(d){ DS_DAYS = d; renderDeadStock(); }
+// Rate filter (sirf Admin): 'both' = Purchase + Selling dono, 'purchase' = cost se, 'selling' = MRP (selling rate) se
+var DS_RATE = 'both';
+function dsSetRate(r){ DS_RATE = r; renderDeadStock(); }
 function _dsParse(str){
   if(!str) return null;
   var m = String(str).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -11000,20 +11051,59 @@ function _dsFirstInMap(){
   return map;
 }
 function renderDeadStock(){
+  var isAdmin = (CURRENT_ROLE === 'admin');   // Manager/Staff ko amount + rate + rate-filter nahi dikhega
   var chips = document.getElementById('ds-chips');
   if(chips){
-    chips.innerHTML = DS_OPTIONS.map(function(d){
+    chips.innerHTML = dsOptions().map(function(d){
       var on = d === DS_DAYS;
       return '<button onclick="dsSetDays('+d+')" style="padding:8px 14px;font-size:13px;font-weight:700;font-family:Arial,sans-serif;cursor:pointer;border-radius:20px;border:1px solid '+(on?'#5d4037':'var(--bdr)')+';background:'+(on?'#5d4037':'#fff')+';color:'+(on?'#fff':'#333')+';">'+d+' Days</button>';
     }).join('');
   }
+  if(!isAdmin) DS_RATE = 'both';
+  var rateWrap = document.getElementById('ds-rate-wrap');
+  if(rateWrap){
+    if(isAdmin){
+      rateWrap.style.display = 'flex';
+      var rOpts = [['both','Purchase + Selling'],['purchase','Purchase Rate'],['selling','Selling Rate']];
+      rateWrap.innerHTML = '<span style="font-size:11px;font-weight:700;color:var(--mu);font-family:Arial,sans-serif;margin-right:2px;">Amount kis rate se:</span>' + rOpts.map(function(o){
+        var on = o[0] === DS_RATE;
+        return '<button onclick="dsSetRate(\''+o[0]+'\')" style="padding:7px 12px;font-size:12px;font-weight:700;font-family:Arial,sans-serif;cursor:pointer;border-radius:20px;border:1px solid '+(on?'#2e7d32':'var(--bdr)')+';background:'+(on?'#2e7d32':'#fff')+';color:'+(on?'#fff':'#333')+';">'+o[1]+'</button>';
+      }).join('');
+    } else {
+      rateWrap.style.display = 'none';
+      rateWrap.innerHTML = '';
+    }
+  }
+  var showP = isAdmin && (DS_RATE === 'both' || DS_RATE === 'purchase');
+  var showS = isAdmin && (DS_RATE === 'both' || DS_RATE === 'selling');
+  var cardP = document.getElementById('ds-amt-card-p'), cardS = document.getElementById('ds-amt-card-s');
+  if(cardP) cardP.style.display = showP ? '' : 'none';
+  if(cardS) cardS.style.display = showS ? '' : 'none';
+  var lblP = document.getElementById('ds-amt-label-p');
+  if(lblP) lblP.textContent = (DS_RATE === 'purchase') ? 'Dead Stock Amount' : 'Dead Stock Amount (Purchase)';
+  var lblS = cardS ? cardS.querySelector('.stat-label') : null;
+  if(lblS) lblS.textContent = (DS_RATE === 'selling') ? 'Dead Stock Amount' : 'Dead Stock Amount (Selling)';
+
   var body = document.getElementById('ds-body'); if(!body) return;
   var today = _dsParse(nowDate());
-  var lastSold = _dsLastSoldMap(), firstIn = _dsFirstInMap(), soldQ = _dsSoldQtyMap(today, DS_DAYS), minQ = dsMinQty();
+  var lastSold = _dsLastSoldMap(), firstIn = _dsFirstInMap(), soldQ = _dsSoldQtyMap(today, DS_DAYS), minQ = dsMinQty(DS_DAYS);
   var q = ((document.getElementById('ds-search')||{}).value||'').toLowerCase().trim();
   var catSel = document.getElementById('ds-cat');
   var catV = catSel ? catSel.value : '';
-  var sortV = (document.getElementById('ds-sort')||{}).value || 'amt';
+  var sortSel = document.getElementById('ds-sort');
+  var sortV = sortSel ? sortSel.value : (isAdmin ? 'amt' : 'days');
+
+  // sort dropdown: Manager ke liye "Amount" option nahi
+  if(sortSel){
+    var sOpts = (isAdmin ? '<option value="amt">Amount (zyada pehle)</option>' : '') +
+      '<option value="days">Sabse purana pehle</option><option value="qty">Qty (zyada pehle)</option><option value="name">Name A-Z</option>';
+    if(sortSel.getAttribute('data-sig') !== sOpts){
+      sortSel.innerHTML = sOpts; sortSel.setAttribute('data-sig', sOpts);
+      if(!sortSel.querySelector('option[value="'+sortV+'"]')) sortV = isAdmin ? 'amt' : 'days';
+      sortSel.value = sortV;
+    }
+    sortV = sortSel.value;
+  }
 
   // category dropdown (sab stock se)
   if(catSel){
@@ -11041,21 +11131,30 @@ function renderDeadStock(){
     // period me bika hua qty minimum se kam ho tabhi dead
     var sq = soldQ[k] || 0;
     if(sq >= minQ) return;
-    var rate = it.cost || 0;
-    rows.push({it:it, sold:sold, never:never, days:days, sq:sq, rate:rate, amt:(it.qty||0)*rate});
+    var rate = it.cost || 0;          // purchase rate
+    var srate = it.mrp || 0;          // selling rate (MRP)
+    var qn = it.qty||0;
+    rows.push({it:it, sold:sold, never:never, days:days, sq:sq, rate:rate, srate:srate, amt:qn*rate, samt:qn*srate});
   });
   rows.sort(function(a,b){
     if(sortV==='days') return (b.days===null?99999:b.days) - (a.days===null?99999:a.days);
     if(sortV==='qty') return b.it.qty - a.it.qty;
     if(sortV==='name') return String(a.it.name).localeCompare(String(b.it.name));
+    if(DS_RATE === 'selling') return b.samt - a.samt;
     return b.amt - a.amt;
   });
 
-  var tq = 0, ta = 0; rows.forEach(function(r){ tq += r.it.qty; ta += r.amt; });
+  var tq = 0, ta = 0, tsa = 0; rows.forEach(function(r){ tq += r.it.qty; ta += r.amt; tsa += r.samt; });
   var set = function(id,v){ var e=document.getElementById(id); if(e) e.textContent=v; };
-  set('ds-count', rows.length); set('ds-qty', fmtN(tq)); set('ds-amt', fmt(ta));
+  set('ds-count', rows.length); set('ds-qty', fmtN(tq));
+  if(isAdmin){ set('ds-amt', fmt(ta)); set('ds-amt-s', fmt(tsa)); }
+  else { set('ds-amt', ''); set('ds-amt-s', ''); }   // Manager: amount DOM me bhi nahi
   var note = document.getElementById('ds-note');
-  if(note) note.textContent = 'Pichhle '+DS_DAYS+' din mein jo item '+minQ+' pcs se kam bika aur stock mein pada hai (Settings se minimum qty badal sakte ho). Amount = Qty × Rate (Rate = item ki cost).';
+  if(note){
+    var noteTxt = 'Pichhle '+DS_DAYS+' din mein jo item '+minQ+' pcs se kam bika aur stock mein pada hai (Settings se har period ki qty alag badal sakte ho).';
+    if(isAdmin) noteTxt += ' Amount = Qty × Rate (Purchase Rate = item ki cost, Selling Rate = item ki MRP).';
+    note.textContent = noteTxt;
+  }
 
   if(!rows.length){
     body.innerHTML = '<div style="text-align:center;padding:40px;"><div style="font-size:36px;margin-bottom:10px;">✅</div><div style="font-weight:700;font-size:15px;color:#2d7a4f;">Koi Dead Stock Nahi</div><div style="font-size:12px;color:var(--mu);font-family:Arial,sans-serif;margin-top:4px;">Pichhle '+DS_DAYS+' din mein har item kam se kam '+minQ+' pcs bika hai</div></div>';
@@ -11075,11 +11174,34 @@ function renderDeadStock(){
     h += '<div style="font-size:11px;color:var(--mu);font-family:Arial,sans-serif;margin-top:3px;">'+DS_DAYS+' din me bika: <b>'+fmtN(r.sq)+' pcs</b> (min '+minQ+')</div>';
     h += '</div>';
     h += '<div style="text-align:right;font-family:Arial,sans-serif;white-space:nowrap;">';
-    h += '<div style="font-size:12px;color:#555;">'+fmtN(it.qty)+' × '+fmt(r.rate)+'</div>';
-    h += '<div style="font-size:16px;font-weight:700;color:#c0392b;margin-top:2px;">= '+fmt(r.amt)+'</div>';
+    if(!isAdmin){
+      h += '<div style="font-size:11px;color:#555;">Stock Qty</div>';
+      h += '<div style="font-size:16px;font-weight:700;color:#c0392b;margin-top:2px;">'+fmtN(it.qty)+' pcs</div>';
+    } else {
+      if(showP){
+        if(showS) h += '<div style="font-size:10px;color:#777;text-transform:uppercase;letter-spacing:.5px;">Purchase</div>';
+        h += '<div style="font-size:12px;color:#555;">'+fmtN(it.qty)+' × '+fmt(r.rate)+'</div>';
+        h += '<div style="font-size:'+(showS?'14':'16')+'px;font-weight:700;color:#c0392b;margin-top:2px;">= '+fmt(r.amt)+'</div>';
+      }
+      if(showS){
+        h += '<div style="'+(showP?'margin-top:6px;padding-top:6px;border-top:1px dashed var(--bdr);':'')+'">';
+        if(showP) h += '<div style="font-size:10px;color:#777;text-transform:uppercase;letter-spacing:.5px;">Selling</div>';
+        h += '<div style="font-size:12px;color:#555;">'+fmtN(it.qty)+' × '+fmt(r.srate)+'</div>';
+        h += '<div style="font-size:'+(showP?'14':'16')+'px;font-weight:700;color:#1565c0;margin-top:2px;">= '+fmt(r.samt)+'</div>';
+        h += '</div>';
+      }
+    }
     h += '</div></div>';
   });
-  h += '<div style="display:flex;justify-content:space-between;padding:14px 16px;background:#f5efe9;font-family:Arial,sans-serif;font-weight:700;"><span>Total ('+rows.length+' items, '+fmtN(tq)+' pcs)</span><span style="color:#c0392b;">'+fmt(ta)+'</span></div>';
+  if(isAdmin){
+    var tot = '';
+    if(showP) tot += (showS?'Purchase ':'')+fmt(ta);
+    if(showP && showS) tot += ' &nbsp;|&nbsp; ';
+    if(showS) tot += (showP?'Selling ':'')+'<span style="color:#1565c0;">'+fmt(tsa)+'</span>';
+    h += '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 16px;background:#f5efe9;font-family:Arial,sans-serif;font-weight:700;"><span>Total ('+rows.length+' items, '+fmtN(tq)+' pcs)</span><span style="color:#c0392b;">'+tot+'</span></div>';
+  } else {
+    h += '<div style="display:flex;justify-content:space-between;padding:14px 16px;background:#f5efe9;font-family:Arial,sans-serif;font-weight:700;"><span>Total ('+rows.length+' items, '+fmtN(tq)+' pcs)</span></div>';
+  }
   body.innerHTML = h;
 }
 
@@ -19292,7 +19414,7 @@ function renderStaffPermsUI(){
   var groups = [
     { title:'📊 Reports & Analytics', keys:['dashboard','salesreport','invreport','pnl','costing'] },
     { title:'🧾 Invoicing',            keys:['invoice','history','returns','payments'] },
-    { title:'📦 Inventory & Purchase', keys:['inventory','purchases','purchaselist','lowlist'] },
+    { title:'📦 Inventory & Purchase', keys:['inventory','purchases','purchaselist','lowlist','deadstock'] },
     { title:'⏰ Pending & Receipts',   keys:['pending','pendingreceipts','pendingnew'] },
     { title:'💸 Expenses',             keys:['expenses','expensenew','expenselist'] },
     { title:'⚙️ System',              keys:['settings'] },
