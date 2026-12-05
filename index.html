@@ -20201,6 +20201,7 @@ function _odReset(){
     h += '</tbody></table>';
     // --- Account-wise detail: kis party ka paisa kis account me gaya ---
     list.forEach(function(a){
+      if(!full) return;   // Daily Report me sirf account-wise summary; party-wise detail sirf Account Ledger (Today) PDF me
       if(!a.rows.length) return;
       var bal = a.opening;
       h += '<div style="margin-top:10px;">'
