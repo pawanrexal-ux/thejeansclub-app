@@ -5302,6 +5302,18 @@ async function generateCustomerDuesPDF(dateStr){
   return _tgHtmlToPdfBlob(html);
 }
 
+// Account Ledger (Today) — account-wise UPI/Bank In/Out + opening/closing, Telegram ZIP ke liye
+async function generateAccountLedgerDayPDF(dateStr){
+  if(!dateStr) dateStr = nowDate();
+  if(typeof window.acctLedgerDayHTML !== 'function') return null;
+  var displayDate = new Date(dateStr).toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  var html = '<div style="background:#fff;padding:20px;font-family:Arial,sans-serif;width:794px;">'
+    + _tgReportHeader('Account Ledger (Today)', displayDate, '#3949ab')
+    + window.acctLedgerDayHTML(dateStr, true)
+    + _tgReportFooter() + '</div>';
+  return _tgHtmlToPdfBlob(html);
+}
+
 // Supplier Pending / Advance list PDF
 async function generateSupplierPendAdvPDF(dateStr){
   if(!dateStr) dateStr = nowDate();
@@ -5502,6 +5514,7 @@ async function buildDailyReportZip(dateStr){
   var purDashPdfBlob = await _safeRep('Purchase Dashboard', function(){ return generateDailyPurchaseDashboardPDF(dateStr, true); }); // Purchase Dashboard + Supplier Pending/Advance
   var custDuesPdfBlob = await _safeRep('Customer Payment Dues', function(){ return generateCustomerDuesPDF(dateStr); });
   var supPendAdvPdfBlob = await _safeRep('Supplier Pending-Advance', function(){ return generateSupplierPendAdvPDF(dateStr); });
+  var acctLedgerPdfBlob = await _safeRep('Account Ledger', function(){ return generateAccountLedgerDayPDF(dateStr); });
 
   // Generate Excel
   var wb = buildDailyExcelWorkbook(dateStr);
@@ -5520,6 +5533,7 @@ async function buildDailyReportZip(dateStr){
   if(purDashPdfBlob) dayFolder.file('7_Purchase_Dashboard_Report.pdf', purDashPdfBlob); // Purchase Dashboard KPIs + Supplier Pending + Advance
   if(custDuesPdfBlob) dayFolder.file('8_Customer_Payment_Dues.pdf', custDuesPdfBlob);   // Customer-wise payment dues (customer + amount wise)
   if(supPendAdvPdfBlob) dayFolder.file('9_Supplier_Pending_Advance.pdf', supPendAdvPdfBlob); // Supplier pending + advance list
+  if(acctLedgerPdfBlob) dayFolder.file('10_Account_Ledger_Today.pdf', acctLedgerPdfBlob); // Aaj ka account-wise UPI/Bank ledger
   dayFolder.file('Daily_Data.xlsx', xlsxBlob);             // All data as Excel sheets
 
   // ── Today's individual Invoices (invoice-no wise) ──
@@ -5843,6 +5857,20 @@ function sendTelegramBackup(silent, dateStr, isAutoSend){
         if(built.retexFail) parts.push(built.retexFail+' return/exchange receipt(s)'+_nameList(built.retexFailNames));
         failNote += parts.join(', ') + ' — Daily_Report.pdf mein data phir bhi mil jayega. Inventory se "Retry Failed" ya dobara backup bhejein.';
       }
+      // Account-wise UPI/Bank (jis naam se account set hai usi naam se)
+      var acctLine = '';
+      try{
+        if(typeof window.acctLedgerDayData === 'function'){
+          var _ad = window.acctLedgerDayData(dateStr).filter(function(a){ return a.rows.length > 0; });
+          if(_ad.length){
+            acctLine = '🏦 Account-wise: ' + _ad.map(function(a){
+              return a.label + ' ' + (a.tout ? ((a.tin ? 'IN '+fmt(a.tin)+' / ' : '') + 'OUT '+fmt(a.tout)) : fmt(a.tin));
+            }).join(' | ');
+            if(acctLine.length > 240) acctLine = acctLine.slice(0, 237) + '...';
+            acctLine += '\n';
+          }
+        }
+      }catch(eAc){ console.warn('[TG] account line skipped', eAc); }
       var caption = '📦 The Jeans House — Daily Backup' + (isAutoSend ? ' (Auto)' : ' (Manual)') + '\n'
         + '🗓 ' + ddmmyyyy(dateStr) + '\n'
         + '🧾 Invoices: ' + (built.invOK||0) + '/' + dayInvs.length + ' | 💰 Sales: ' + fmt(saleTotal) + '\n'
@@ -5851,7 +5879,8 @@ function sendTelegramBackup(silent, dateStr, isAutoSend){
         + '📊 Data check: Purchases ' + (purchases||[]).filter(function(p){ return p.date===dateStr; }).length
         + ' | Expenses ' + (expenses||[]).filter(function(e){ return e.date===dateStr; }).length
         + ' | Sync: ' + (_freshInfo && _freshInfo.skipped ? 'local only' : (_freshInfo && _freshInfo.ok ? ('✓ fresh ' + (_freshInfo.at ? _freshInfo.at.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '') ) : '⚠️ not fresh')) + '\n'
-        + '📁 Folder: ' + built.folder + ' (Invoices, Receipts, Purchase Dashboard, Customer Dues, Supplier Pending/Advance, PDF + Excel)'
+        + acctLine
+        + '📁 Folder: ' + built.folder + ' (Invoices, Receipts, Purchase Dashboard, Customer Dues, Supplier Pending/Advance, Account Ledger, PDF + Excel)'
         + failNote;
       if(built.repFail && built.repFail.length){ caption += '\n⚠️ Report nahi ban paye: ' + built.repFail.join(', '); }
       if(caption.length > 1020) caption = caption.slice(0, 1017) + '...';
@@ -15093,6 +15122,12 @@ async function generateDailyPDF(reportDate, asBlob){
       +'</tr>';
   });
 
+  // Account Ledger (UPI/Bank kis account me gaya) — Daily Report ke niche
+  var acctSecHTML = '';
+  try{
+    if((asBlob || CURRENT_ROLE === 'admin') && typeof window.acctLedgerDayHTML === 'function') acctSecHTML = window.acctLedgerDayHTML(reportDate, false) || '';
+  }catch(eAl){ console.warn('[DailyPDF] account ledger section skipped', eAl); }
+
   var reportHTML = '<div id="dailyReportPrint" style="background:#fff;padding:18px 22px;font-family:Arial,sans-serif;width:794px;box-sizing:border-box;">'
 
     // ── Header ──
@@ -15252,6 +15287,9 @@ async function generateDailyPDF(reportDate, asBlob){
     +(salePend>0?'<div><div style="font-size:8px;color:#c45e00;text-transform:uppercase;font-weight:700;margin-bottom:3px;">Pending</div><div style="font-size:15px;font-weight:700;color:#c45e00;">'+fmt(salePend)+'</div></div>':'<div></div>')
     +'<div style="background:'+netColor+'22;padding:6px;"><div style="font-size:8px;color:#666;text-transform:uppercase;margin-bottom:3px;">NET</div><div style="font-size:18px;font-weight:700;color:'+netColor+';">'+fmt(netAmount)+'</div></div>'
     +'</div></div>'
+
+    // ── Account Ledger (UPI / Bank account-wise) ──
+    +acctSecHTML
 
     +'<div style="text-align:center;margin-top:10px;font-size:8px;color:#555;">Generated: '+new Date().toLocaleString('en-IN')+' &nbsp;|&nbsp; '+escH(biz)+'</div>'
     +'</div>';
@@ -20113,6 +20151,76 @@ function _odReset(){
     }
     var _k = t.indexOf('<div style="overflow-x:auto;">');
     stm.innerHTML = t.slice(0,_k) + '<div style="padding:8px 8px 0;">' + strip + baseBox + '</div>' + t.slice(_k);
+  };
+
+  // ---------- DAY LEDGER: Daily Report PDF + Telegram ZIP ke liye ----------
+  // Ek din ka account-wise hisab. Account ka naam wahi jo Settings > Payment Accounts me set hai.
+  window.acctLedgerDayData = function(dateStr){
+    var E = buildEntries(), names = allNames(E);
+    return names.map(function(n){
+      var c = calc(E, n, dateStr, dateStr);
+      return {name:n, label:label(n), opening:c.opening, rows:c.rows, tin:c.tin, tout:c.tout, closing:c.closing};
+    });
+  };
+  // full=false: Daily Report ke niche chhota section (sirf jin accounts me aaj entry hui)
+  // full=true : "Account Ledger (Today)" PDF — sabhi accounts, opening/closing balance ke saath
+  window.acctLedgerDayHTML = function(dateStr, full){
+    var data = window.acctLedgerDayData(dateStr);
+    var list = full ? data : data.filter(function(a){ return a.rows.length > 0; });
+    if(!list.length){
+      if(!full) return '';
+      return '<div style="padding:24px;border:1px dashed #9fa8da;text-align:center;font-size:12px;color:#555;">Abhi koi payment account set nahi hai (Settings &gt; Payment Accounts).</div>';
+    }
+    var TI = 0, TO = 0, TOP = 0, TCL = 0;
+    list.forEach(function(a){ TI += a.tin; TO += a.tout; TOP += a.opening; TCL += a.closing; });
+    TI = rnd(TI); TO = rnd(TO); TOP = rnd(TOP); TCL = rnd(TCL);
+    var nm = function(a){ return '<span style="font-weight:700;'+(a.name==='__none__'?'color:#e65100;':'')+'">'+escH(a.label)+'</span>'; };
+    var thL = 'padding:5px 6px;font-size:9px;text-align:left;', thR = 'padding:5px 6px;font-size:9px;text-align:right;';
+    var tdL = 'padding:5px 6px;font-size:11px;border-bottom:1px solid #e8eaf6;', tdR = 'padding:5px 6px;font-size:11px;text-align:right;white-space:nowrap;border-bottom:1px solid #e8eaf6;';
+    var h = '<div style="margin-bottom:12px;margin-top:'+(full?'0':'14')+'px;">'
+      + '<div style="background:#e8eaf6;border-left:4px solid #3949ab;color:#283593;padding:7px 10px;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;display:flex;justify-content:space-between;"><span>&#127974; ACCOUNT LEDGER &mdash; UPI / BANK ('+list.length+' account'+(list.length>1?'s':'')+')</span><span>IN: '+fmt(TI)+' &nbsp;|&nbsp; OUT: '+fmt(TO)+'</span></div>';
+    // --- Summary table: account-wise ---
+    h += '<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#e8eaf6;">'
+      + '<th style="'+thL+'">Account</th>'
+      + (full ? '<th style="'+thR+'">Opening</th>' : '')
+      + '<th style="'+thR+'">IN (Cr)</th><th style="'+thR+'">OUT (Dr)</th>'
+      + '<th style="'+thR+'">'+(full?'Closing':'Net')+'</th></tr></thead><tbody>';
+    list.forEach(function(a){
+      var last = full ? a.closing : rnd(a.tin - a.tout);
+      h += '<tr><td style="'+tdL+'font-size:12px;">&#127974; '+nm(a)+'</td>'
+        + (full ? '<td style="'+tdR+'">'+fmt(a.opening)+'</td>' : '')
+        + '<td style="'+tdR+'color:#2e7d32;font-weight:700;">'+(a.tin?fmt(a.tin):'-')+'</td>'
+        + '<td style="'+tdR+'color:#c62828;font-weight:700;">'+(a.tout?fmt(a.tout):'-')+'</td>'
+        + '<td style="'+tdR+'font-weight:700;color:'+(last<0?'#c62828':'#1a237e')+';">'+fmt(last)+'</td></tr>';
+    });
+    h += '<tr style="background:#e8eaf6;border-top:2px solid #3949ab;font-weight:700;"><td style="padding:6px;font-size:10px;color:#283593;">&#9733; TOTAL</td>'
+      + (full ? '<td style="padding:6px;text-align:right;font-size:11px;">'+fmt(TOP)+'</td>' : '')
+      + '<td style="padding:6px;text-align:right;font-size:12px;color:#2e7d32;">'+fmt(TI)+'</td>'
+      + '<td style="padding:6px;text-align:right;font-size:12px;color:#c62828;">'+fmt(TO)+'</td>'
+      + '<td style="padding:6px;text-align:right;font-size:12px;color:#1a237e;">'+fmt(full?TCL:rnd(TI-TO))+'</td></tr>';
+    h += '</tbody></table>';
+    // --- Account-wise detail: kis party ka paisa kis account me gaya ---
+    list.forEach(function(a){
+      if(!a.rows.length) return;
+      var bal = a.opening;
+      h += '<div style="margin-top:10px;">'
+        + '<div style="background:#f5f6ff;border-bottom:1px solid #c5cae9;padding:6px 8px;font-size:11px;display:flex;justify-content:space-between;color:#1a237e;"><span>&#127974; '+nm(a)+'</span><span style="font-size:10px;">IN '+fmt(a.tin)+(a.tout?' &nbsp;|&nbsp; OUT '+fmt(a.tout):'')+'</span></div>'
+        + '<table style="width:100%;border-collapse:collapse;"><thead><tr>'
+        + '<th style="'+thL+'">Party / Details</th><th style="'+thL+'">Ref</th><th style="'+thR+'">IN</th><th style="'+thR+'">OUT</th>'+(full?'<th style="'+thR+'">Balance</th>':'')+'</tr></thead><tbody>';
+      if(full) h += '<tr style="background:#eef1ff;"><td colspan="4" style="padding:5px 6px;font-size:10px;"><b>Opening Balance</b></td><td style="padding:5px 6px;text-align:right;font-size:10px;"><b>'+fmt(a.opening)+'</b></td></tr>';
+      a.rows.forEach(function(e){
+        bal = rnd(bal + e.inn - e.out);
+        h += '<tr><td style="'+tdL+'">'+badge(e.type)+' <span style="font-weight:700;">'+escH(e.party||'-')+'</span></td>'
+          + '<td style="'+tdL+'font-size:10px;color:#555;">'+escH(e.ref||'-')+' <span style="color:#888;">('+escH(e.note||'')+')</span></td>'
+          + '<td style="'+tdR+'">'+(e.inn?'<span style="color:#2e7d32;font-weight:700;">'+fmt(e.inn)+'</span>':'')+'</td>'
+          + '<td style="'+tdR+'">'+(e.out?'<span style="color:#c62828;font-weight:700;">'+fmt(e.out)+'</span>':'')+'</td>'
+          + (full ? '<td style="'+tdR+'font-weight:700;">'+fmt(bal)+'</td>' : '') + '</tr>';
+      });
+      if(full) h += '<tr style="background:#1a3a2a;color:#fff;font-weight:700;"><td colspan="4" style="padding:6px;font-size:10px;">Closing Balance</td><td style="padding:6px;text-align:right;font-size:11px;">'+fmt(a.closing)+'</td></tr>';
+      h += '</tbody></table></div>';
+    });
+    h += '</div>';
+    return h;
   };
 
   window.acctLedgerExcel = function(){
