@@ -21278,5 +21278,175 @@ function _odReset(){
   }
 })();
 </script>
+<script>
+// ===== ARROW KEY NAVIGATION: Up / Down / Left / Right se fill-boxes change karo =====
+// - Same page / same popup ke andar hi fields ke beech chalta hai (position ke hisaab se)
+// - Text box me Left/Right tabhi jump karta hai jab cursor start/end par ho (typing/edit normal rehta hai)
+// - Number box me Up/Down se value change nahi hoti, box change hota hai (value badalne ke liye Ctrl+Up/Down)
+// - Dropdown (select) me Up/Down se box change hota hai; dropdown kholne ke liye Space / Alt+Down / click
+// - Kisi field par data-no-arrow-nav lagao to us par ye band rahega
+// - ENTER dabane par agle box par jata hai (ek ek karke); aakhri box par ruk jata hai (wrap nahi hota)
+//   Enter navigation in par nahi chalta: textarea (Enter = nayi line), jis field par pehle se onkeydown/onkeypress/onkeyup handler hai
+//   (login password, naya account naam add/edit), button/checkbox/radio, aur data-no-enter-nav wale field
+//   Select ka dropdown khula ho to Enter option choose karta hai; band ho to agle box par jata hai
+(function(){
+  if(window.__arrowNavInit) return; window.__arrowNavInit = true;
+  var SKIP_TYPES = {hidden:1,checkbox:1,radio:1,button:1,submit:1,reset:1,file:1,range:1,color:1,image:1};
+  var DATE_TYPES = {date:1,time:1,'datetime-local':1,month:1,week:1};
+  var ARROWS = {ArrowUp:1,ArrowDown:1,ArrowLeft:1,ArrowRight:1};
+  var openSel = null;   // jis select ka dropdown khula hai (us waqt arrows dropdown ke liye chhod do)
+
+  function isTarget(el){
+    if(!el || !el.tagName) return false;
+    var tag = el.tagName;
+    if(tag === 'SELECT' || tag === 'TEXTAREA') return true;
+    if(tag !== 'INPUT') return false;
+    return !SKIP_TYPES[(el.type || 'text').toLowerCase()];
+  }
+  function isUsable(el){
+    if(el.disabled || el.readOnly || el.hasAttribute('data-no-arrow-nav')) return false;
+    var r = el.getBoundingClientRect();
+    if(r.width < 2 || r.height < 2 || r.right < -500) return false;
+    var st = getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none';
+  }
+  // Popup (fixed) ho to uske andar, warna current page ke andar
+  function scopeRoot(el){
+    for(var p = el.parentElement; p && p !== document.body; p = p.parentElement){
+      if(getComputedStyle(p).position === 'fixed') return p;
+      if(p.classList && p.classList.contains('page')) return p;
+    }
+    return document.body;
+  }
+  function getCands(root){
+    var list = root.querySelectorAll('input,select,textarea'), out = [];
+    for(var i = 0; i < list.length; i++){
+      var el = list[i];
+      if(isTarget(el) && isUsable(el)){
+        var r = el.getBoundingClientRect();
+        out.push({el:el, r:r, cx:r.left + r.width/2, cy:r.top + r.height/2});
+      }
+    }
+    return out;
+  }
+  function pick(key, curEl, cands){
+    var cr = curEl.getBoundingClientRect();
+    var cur = {r:cr, cx:cr.left + cr.width/2, cy:cr.top + cr.height/2};
+    var i, c, best = null;
+    if(key === 'ArrowDown' || key === 'ArrowUp'){
+      var sgn = key === 'ArrowDown' ? 1 : -1, rows = [], minDy = Infinity;
+      for(i = 0; i < cands.length; i++){
+        c = cands[i]; if(c.el === curEl) continue;
+        var dy = (c.cy - cur.cy) * sgn;
+        if(dy <= Math.max(6, Math.min(cur.r.height, c.r.height) * 0.5)) continue;   // same row ya peeche
+        c.dy = dy; if(dy < minDy) minDy = dy; rows.push(c);
+      }
+      if(!rows.length) return null;
+      var band = Math.max(12, cur.r.height * 0.7), bestDx = Infinity;
+      for(i = 0; i < rows.length; i++){
+        c = rows[i];
+        if(c.dy <= minDy + band){
+          var dx = Math.abs(c.cx - cur.cx);
+          if(dx < bestDx){ bestDx = dx; best = c; }
+        }
+      }
+      return best ? best.el : null;
+    }
+    // Left / Right: pehle same row me, na mile to reading order (DOM order) me agla/pichhla
+    var sg = key === 'ArrowRight' ? 1 : -1, bestGap = Infinity;
+    for(i = 0; i < cands.length; i++){
+      c = cands[i]; if(c.el === curEl) continue;
+      if(Math.abs(c.cy - cur.cy) > Math.max(cur.r.height, c.r.height) * 0.6) continue;
+      var gap = (c.cx - cur.cx) * sg;
+      if(gap <= 1) continue;
+      if(gap < bestGap){ bestGap = gap; best = c; }
+    }
+    if(best) return best.el;
+    var found = null;
+    for(i = 0; i < cands.length; i++){
+      c = cands[i]; if(c.el === curEl) continue;
+      var pos = curEl.compareDocumentPosition(c.el);
+      if(sg === 1 && (pos & 4)){ found = c.el; break; }          // pehla jo current ke baad aata hai
+      if(sg === -1 && (pos & 2)){ found = c.el; }                // aakhri jo current se pehle aata hai
+    }
+    return found;
+  }
+  // Enter ke liye: reading (DOM) order me current ke baad ka pehla usable box
+  function nextInOrder(curEl, cands){
+    for(var i = 0; i < cands.length; i++){
+      if(cands[i].el !== curEl && (curEl.compareDocumentPosition(cands[i].el) & 4)) return cands[i].el;
+    }
+    return null;
+  }
+  function canLeave(el, key){
+    var tag = el.tagName, t = (el.type || '').toLowerCase();
+    var vert = (key === 'ArrowUp' || key === 'ArrowDown');
+    if(tag === 'SELECT') return true;
+    if(DATE_TYPES[t]) return vert;                  // date me Left/Right din-mahina-saal ke liye native
+    var s = null, e2 = null, len = (el.value || '').length;
+    try{ s = el.selectionStart; e2 = el.selectionEnd; }catch(x){ s = null; }
+    var all = (s === 0 && e2 === len && len > 0);
+    if(tag === 'TEXTAREA'){
+      if(key === 'ArrowUp' || key === 'ArrowLeft') return (s === 0 && e2 === 0) || all;
+      return (s === len && e2 === len) || all;
+    }
+    if(vert) return true;
+    if(s === null || s === undefined) return len === 0 || !!el.__arrowFresh;   // number/email: cursor position pata nahi
+    var atStart = (s === 0 && e2 === 0), atEnd = (s === len && e2 === len);
+    return key === 'ArrowLeft' ? (atStart || all) : (atEnd || all);
+  }
+  function go(el){
+    try{ el.focus({preventScroll:true}); }catch(e){ try{ el.focus(); }catch(e2){} }
+    try{
+      el.scrollIntoView({block:'nearest', inline:'nearest'});
+      var r = el.getBoundingClientRect();
+      if(r.top < 90 || r.bottom > window.innerHeight - 70) el.scrollIntoView({block:'center', inline:'nearest'});
+    }catch(e){}
+    var t = (el.type || '').toLowerCase();
+    if((el.tagName === 'INPUT' && !DATE_TYPES[t]) || el.tagName === 'TEXTAREA'){
+      try{ el.select(); }catch(e){}
+      el.__arrowFresh = true;     // naye aaye field me poora text selected: seedha type karo to replace ho jayega
+    }
+  }
+
+  document.addEventListener('keydown', function(e){
+    var k = e.key, el = e.target;
+    var wasOpen = (openSel === el);
+    if(openSel && (k === 'Escape' || k === 'Enter' || k === 'Tab')) openSel = null;
+    if(el && el.tagName === 'SELECT' && (k === ' ' || k === 'F4' || (e.altKey && k === 'ArrowDown'))) openSel = el;
+    if(k === 'Enter'){
+      if(e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      if(!isTarget(el) || el.tagName === 'TEXTAREA') return;
+      if(el.hasAttribute('data-no-enter-nav') || el.hasAttribute('onkeydown') || el.hasAttribute('onkeypress') || el.hasAttribute('onkeyup')) return;
+      if(el.tagName === 'SELECT' && wasOpen) return;      // khule dropdown me Enter = option choose
+      var nx = nextInOrder(el, getCands(scopeRoot(el)));
+      e.preventDefault();                                  // aakhri box par bhi ruk jao (form submit/beep nahi)
+      if(nx) go(nx);
+      return;
+    }
+    if(!ARROWS[k]){
+      if(el && el.__arrowFresh && k !== 'Shift' && k !== 'Tab' && k !== 'Control' && k !== 'Alt' && k !== 'Meta') el.__arrowFresh = false;
+      return;
+    }
+    if(e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if(!isTarget(el) || el.hasAttribute('data-no-arrow-nav')) return;
+    if(el.tagName === 'SELECT' && openSel === el) return;
+    if(!canLeave(el, k)) return;
+    var next = pick(k, el, getCands(scopeRoot(el)));
+    e.preventDefault();          // number/select/date ki value galti se na badle
+    if(next) go(next);
+  }, false);
+
+  document.addEventListener('mousedown', function(e){
+    var t = e.target;
+    if(t && t.__arrowFresh) t.__arrowFresh = false;
+    if(t && t.tagName === 'SELECT') openSel = (openSel === t) ? null : t; else openSel = null;
+  }, true);
+  document.addEventListener('input', function(e){ if(e.target) e.target.__arrowFresh = false; }, true);
+  document.addEventListener('change', function(){ openSel = null; }, true);
+  document.addEventListener('focusout', function(e){ if(openSel === e.target) openSel = null; }, true);
+})();
+</script>
+
 </body>
 </html>
