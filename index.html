@@ -21279,23 +21279,40 @@ function _odReset(){
 })();
 </script>
 <script>
-// ===== ARROW KEY NAVIGATION: Up / Down / Left / Right se fill-boxes change karo =====
-// - Same page / same popup ke andar hi fields ke beech chalta hai (position ke hisaab se)
-// - Text box me Left/Right tabhi jump karta hai jab cursor start/end par ho (typing/edit normal rehta hai)
-// - Number box me Up/Down se value change nahi hoti, box change hota hai (value badalne ke liye Ctrl+Up/Down)
-// - Dropdown (select) me Up/Down se box change hota hai; dropdown kholne ke liye Space / Alt+Down / click
-// - Kisi field par data-no-arrow-nav lagao to us par ye band rahega
-// - ENTER dabane par agle box par jata hai (ek ek karke); aakhri box par ruk jata hai (wrap nahi hota)
-//   Enter navigation in par nahi chalta: textarea (Enter = nayi line), jis field par pehle se onkeydown/onkeypress/onkeyup handler hai
-//   (login password, naya account naam add/edit), button/checkbox/radio, aur data-no-enter-nav wale field
-//   Select ka dropdown khula ho to Enter option choose karta hai; band ho to agle box par jata hai
+// ===== EXCEL-JAISA KEYBOARD NAVIGATION (Arrow keys + Enter) =====
+// Boxes ke beech:
+//  - Up/Down/Left/Right : agla/pichhla box (position ke hisaab se). Box me click kiya ho ya F2 dabaya ho to "edit mode":
+//                          tab text ke andar cursor chalta hai (Left/Right sirf start/end par box badalte hain).
+//  - Enter              : agle box par (ek ek karke), aakhri box par ruk jata hai. Textarea me Enter = nayi line.
+//  - Add wale box       : jis box ke baad "Add" button ho (same card/section me), us box par Enter dabane se Add ho jata hai.
+// Dropdown (select):
+//  - Enter / Space / Alt+Down / F4 / click : list khulti hai. Up/Down se select, Enter se box me aa jata hai,
+//    Esc se band. Select hone ke baad agla Enter agle box par le jata hai. Letter type karke bhi jump kar sakte ho.
+// Suggestion lists (item name, customer, supplier...) :
+//  - Down se list me jao, Up/Down se chuno, Enter se select; Esc se list band. Highlight na ho to Enter agle box par.
+// Opt-out attributes: data-no-arrow-nav, data-no-enter-nav, data-native-select
 (function(){
   if(window.__arrowNavInit) return; window.__arrowNavInit = true;
   var SKIP_TYPES = {hidden:1,checkbox:1,radio:1,button:1,submit:1,reset:1,file:1,range:1,color:1,image:1};
   var DATE_TYPES = {date:1,time:1,'datetime-local':1,month:1,week:1};
   var ARROWS = {ArrowUp:1,ArrowDown:1,ArrowLeft:1,ArrowRight:1};
-  var openSel = null;   // jis select ka dropdown khula hai (us waqt arrows dropdown ke liye chhod do)
+  var MODS = {Shift:1,Control:1,Alt:1,Meta:1,CapsLock:1};
+  var ADD_RX = /add|jodo/i, ADD_EXCL = /addItem|addExchangeItemRow|otAddItem|otAddBlock|removeItem/;
+  var APP_LIST_SEL = '#ac-mobile-layer, #custSugg, #pp-custSugg, #pr-sugg, [id$="-sugg"], [id$="Sugg"], .ac-list.show';
+  var nativeSel = null;     // touch device par native dropdown khula hai
+  var lastCommit = null;    // {el}: abhi list se select hua; agla Enter agle box par jayega
+  var lastMouse = 0, picking = false, xl = null, appHl = null;
 
+  // ---------- styles ----------
+  var sty = document.createElement('style');
+  sty.textContent =
+    '.xl-pop{position:fixed;z-index:2147483000;background:#fff;color:#222;border:1px solid #8a94a0;border-radius:6px;box-shadow:0 6px 22px rgba(0,0,0,.28);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;}' +
+    '.xl-it{padding:7px 12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3;}' +
+    '.xl-it.xl-dis{color:#9aa0a6;cursor:default;}.xl-it.xl-grp{font-weight:700;color:#555;background:#f3f4f6;cursor:default;}' +
+    '.xl-it.xl-cur{font-weight:700;}.xl-hl{background:#cfe3ff !important;}';
+  (document.head || document.documentElement).appendChild(sty);
+
+  // ---------- basic helpers ----------
   function isTarget(el){
     if(!el || !el.tagName) return false;
     var tag = el.tagName;
@@ -21310,7 +21327,6 @@ function _odReset(){
     var st = getComputedStyle(el);
     return st.visibility !== 'hidden' && st.display !== 'none';
   }
-  // Popup (fixed) ho to uske andar, warna current page ke andar
   function scopeRoot(el){
     for(var p = el.parentElement; p && p !== document.body; p = p.parentElement){
       if(getComputedStyle(p).position === 'fixed') return p;
@@ -21329,6 +21345,12 @@ function _odReset(){
     }
     return out;
   }
+  function idxOf(cands, el){ for(var i = 0; i < cands.length; i++) if(cands[i].el === el) return i; return -1; }
+  function useNative(el){ return el.multiple || el.size > 1 || el.hasAttribute('data-native-select'); }
+  function finePointer(){ return !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
+  function stop(e){ e.preventDefault(); e.stopPropagation(); }
+  function fire(el, type){ try{ el.dispatchEvent(new Event(type, {bubbles:true})); }catch(x){} }
+
   function pick(key, curEl, cands){
     var cr = curEl.getBoundingClientRect();
     var cur = {r:cr, cx:cr.left + cr.width/2, cy:cr.top + cr.height/2};
@@ -21338,7 +21360,7 @@ function _odReset(){
       for(i = 0; i < cands.length; i++){
         c = cands[i]; if(c.el === curEl) continue;
         var dy = (c.cy - cur.cy) * sgn;
-        if(dy <= Math.max(6, Math.min(cur.r.height, c.r.height) * 0.5)) continue;   // same row ya peeche
+        if(dy <= Math.max(6, Math.min(cur.r.height, c.r.height) * 0.5)) continue;
         c.dy = dy; if(dy < minDy) minDy = dy; rows.push(c);
       }
       if(!rows.length) return null;
@@ -21352,7 +21374,6 @@ function _odReset(){
       }
       return best ? best.el : null;
     }
-    // Left / Right: pehle same row me, na mile to reading order (DOM order) me agla/pichhla
     var sg = key === 'ArrowRight' ? 1 : -1, bestGap = Infinity;
     for(i = 0; i < cands.length; i++){
       c = cands[i]; if(c.el === curEl) continue;
@@ -21366,12 +21387,11 @@ function _odReset(){
     for(i = 0; i < cands.length; i++){
       c = cands[i]; if(c.el === curEl) continue;
       var pos = curEl.compareDocumentPosition(c.el);
-      if(sg === 1 && (pos & 4)){ found = c.el; break; }          // pehla jo current ke baad aata hai
-      if(sg === -1 && (pos & 2)){ found = c.el; }                // aakhri jo current se pehle aata hai
+      if(sg === 1 && (pos & 4)){ found = c.el; break; }
+      if(sg === -1 && (pos & 2)){ found = c.el; }
     }
     return found;
   }
-  // Enter ke liye: reading (DOM) order me current ke baad ka pehla usable box
   function nextInOrder(curEl, cands){
     for(var i = 0; i < cands.length; i++){
       if(cands[i].el !== curEl && (curEl.compareDocumentPosition(cands[i].el) & 4)) return cands[i].el;
@@ -21382,7 +21402,6 @@ function _odReset(){
     var tag = el.tagName, t = (el.type || '').toLowerCase();
     var vert = (key === 'ArrowUp' || key === 'ArrowDown');
     if(tag === 'SELECT') return true;
-    if(DATE_TYPES[t]) return vert;                  // date me Left/Right din-mahina-saal ke liye native
     var s = null, e2 = null, len = (el.value || '').length;
     try{ s = el.selectionStart; e2 = el.selectionEnd; }catch(x){ s = null; }
     var all = (s === 0 && e2 === len && len > 0);
@@ -21390,8 +21409,11 @@ function _odReset(){
       if(key === 'ArrowUp' || key === 'ArrowLeft') return (s === 0 && e2 === 0) || all;
       return (s === len && e2 === len) || all;
     }
+    // Excel jaisa: navigate mode me chaaron arrows box badalte hain; edit mode (click / F2) me cursor chalta hai
+    if(!el.__xlEdit) return true;
+    if(DATE_TYPES[t]) return vert;
     if(vert) return true;
-    if(s === null || s === undefined) return len === 0 || !!el.__arrowFresh;   // number/email: cursor position pata nahi
+    if(s === null || s === undefined) return len === 0;
     var atStart = (s === 0 && e2 === 0), atEnd = (s === len && e2 === len);
     return key === 'ArrowLeft' ? (atStart || all) : (atEnd || all);
   }
@@ -21402,49 +21424,366 @@ function _odReset(){
       var r = el.getBoundingClientRect();
       if(r.top < 90 || r.bottom > window.innerHeight - 70) el.scrollIntoView({block:'center', inline:'nearest'});
     }catch(e){}
+    el.__xlEdit = false;
     var t = (el.type || '').toLowerCase();
     if((el.tagName === 'INPUT' && !DATE_TYPES[t]) || el.tagName === 'TEXTAREA'){
       try{ el.select(); }catch(e){}
-      el.__arrowFresh = true;     // naye aaye field me poora text selected: seedha type karo to replace ho jayega
     }
   }
+  // DOM dobara ban gaya ho (renderItems jaise) to wahi position wala box dhundh ke focus karo
+  function restoreFocus(a, root, ci){
+    lastCommit = {el:a};                       // turant set (agla Enter agle box par jaye)
+    Promise.resolve().then(function(){
+      var t = a;
+      if(!a.isConnected){
+        var r = (root && root.isConnected) ? root : document.body, c = getCands(r);
+        t = (ci >= 0 && c[ci]) ? c[ci].el : null;
+      }
+      if(!t) return;
+      if(document.activeElement !== t){ try{ t.focus({preventScroll:true}); }catch(e){} }
+      if(t.tagName === 'INPUT' && !DATE_TYPES[(t.type || '').toLowerCase()]){
+        try{ var L = t.value.length; t.setSelectionRange(L, L); }catch(e){}
+      }
+      lastCommit = {el:t};
+    });
+  }
 
+  // ---------- custom dropdown list (select + datalist) ----------
+  function xlClose(){ if(xl && xl.pop && xl.pop.parentNode) xl.pop.parentNode.removeChild(xl.pop); xl = null; }
+  function xlPlace(){
+    var a = xl.anchor.getBoundingClientRect(), p = xl.pop, vw = window.innerWidth, vh = window.innerHeight;
+    p.style.minWidth = Math.max(a.width, 120) + 'px'; p.style.maxWidth = (vw - 16) + 'px'; p.style.maxHeight = 'none';
+    var ph = p.scrollHeight, below = vh - a.bottom - 8, above = a.top - 8;
+    var useBelow = (ph <= below) || below >= above;
+    var h = Math.max(80, Math.min(ph, 320, useBelow ? below : above));
+    p.style.maxHeight = h + 'px';
+    p.style.top = Math.round(useBelow ? a.bottom + 2 : a.top - p.offsetHeight - 2) + 'px';
+    p.style.left = Math.max(8, Math.min(a.left, vw - p.offsetWidth - 8)) + 'px';
+  }
+  function xlHighlight(i, scroll){
+    if(!xl) return;
+    var old = xl.items[xl.idx]; if(old && old.node) old.node.classList.remove('xl-hl');
+    xl.idx = i;
+    var it = xl.items[i]; if(!it || !it.node) return;
+    it.node.classList.add('xl-hl');
+    if(scroll){
+      var p = xl.pop, n = it.node, top = n.offsetTop, bot = top + n.offsetHeight;
+      if(top < p.scrollTop) p.scrollTop = top; else if(bot > p.scrollTop + p.clientHeight) p.scrollTop = bot - p.clientHeight;
+    }
+  }
+  function xlOpen(anchor, items, idx, kind){
+    xlClose();
+    if(!items.length) return;
+    var pop = document.createElement('div'); pop.className = 'xl-pop';
+    var cs = getComputedStyle(anchor);
+    pop.style.fontFamily = cs.fontFamily; pop.style.fontSize = Math.max(13, parseFloat(cs.fontSize) || 14) + 'px';
+    items.forEach(function(it, i){
+      var d = document.createElement('div');
+      d.className = 'xl-it' + (it.grp ? ' xl-grp' : '') + (it.dis && !it.grp ? ' xl-dis' : '') + (it.cur ? ' xl-cur' : '');
+      d.textContent = it.text; d.setAttribute('data-i', i); it.node = d; pop.appendChild(d);
+    });
+    document.body.appendChild(pop);
+    xl = {anchor:anchor, items:items, idx:-1, kind:kind, pop:pop, buf:'', bufT:0};
+    xlPlace(); xlHighlight(idx, true);
+    pop.addEventListener('mousemove', function(e){
+      var d = e.target.closest ? e.target.closest('.xl-it') : null; if(!d || !xl) return;
+      var i = +d.getAttribute('data-i'); if(xl.items[i] && !xl.items[i].dis && xl.idx !== i) xlHighlight(i, false);
+    });
+    pop.addEventListener('mousedown', function(e){
+      e.preventDefault();
+      var d = e.target.closest ? e.target.closest('.xl-it') : null; if(!d) return;
+      var i = +d.getAttribute('data-i'); if(xl && xl.items[i] && !xl.items[i].dis) xlPick(i);
+    });
+  }
+  function xlOpenSelect(sel){
+    var items = [], cur = -1;
+    function addOpt(o){
+      if(o.hidden) return;
+      var it = {text:(o.text || o.label || o.value || ''), idx:o.index, dis:o.disabled, grp:false, cur:(o.index === sel.selectedIndex)};
+      if(it.cur) cur = items.length;
+      items.push(it);
+    }
+    for(var i = 0; i < sel.children.length; i++){
+      var c = sel.children[i];
+      if(c.tagName === 'OPTGROUP'){
+        items.push({text:c.label || '', grp:true, dis:true});
+        for(var j = 0; j < c.children.length; j++) if(c.children[j].tagName === 'OPTION') addOpt(c.children[j]);
+      } else if(c.tagName === 'OPTION') addOpt(c);
+    }
+    var usable = items.some(function(x){ return !x.dis; });
+    if(!usable) return false;                       // khali dropdown: kuch kholne ko nahi (Enter agle box par jayega)
+    if(cur < 0) for(var k = 0; k < items.length; k++) if(!items[k].dis){ cur = k; break; }
+    xlOpen(sel, items, cur, 'select');
+    return true;
+  }
+  function xlPick(i){
+    if(!xl) return;
+    var it = xl.items[i]; if(!it || it.dis) return;
+    var a = xl.anchor, kind = xl.kind;
+    xlClose();
+    var root = scopeRoot(a), ci = idxOf(getCands(root), a);
+    picking = true;
+    try{
+      if(kind === 'select'){
+        if(a.selectedIndex !== it.idx){ a.selectedIndex = it.idx; fire(a, 'input'); fire(a, 'change'); }
+      } else {
+        if(a.value !== it.value){ a.value = it.value; fire(a, 'input'); fire(a, 'change'); }
+      }
+    }catch(x){}
+    picking = false;
+    restoreFocus(a, root, ci);
+  }
+  function xlKey(e){
+    var k = e.key, n = xl.items.length, j;
+    if(e.ctrlKey || e.metaKey || e.isComposing) return false;
+    function step(d){
+      j = xl.idx;
+      if(j < 0 && d < 0) j = n;
+      do{ j += d; }while(j >= 0 && j < n && xl.items[j].dis);
+      if(j >= 0 && j < n) xlHighlight(j, true);
+    }
+    if(k === 'ArrowDown' || k === 'ArrowUp'){
+      if(e.altKey){ stop(e); xlClose(); return true; }
+      if(xl.kind === 'datalist' && k === 'ArrowUp' && xl.idx < 0){ xlClose(); return false; }
+      stop(e); step(k === 'ArrowDown' ? 1 : -1); return true;
+    }
+    if(k === 'Home' || k === 'End' || k === 'PageDown' || k === 'PageUp'){
+      if(xl.kind !== 'select') return false;
+      stop(e);
+      if(k === 'Home'){ xl.idx = -1; step(1); }
+      else if(k === 'End'){ xl.idx = n; step(-1); }
+      else { var d2 = (k === 'PageDown') ? 1 : -1; for(var q = 0; q < 8; q++) step(d2); }
+      return true;
+    }
+    if(k === 'Enter' || (k === ' ' && xl.kind === 'select')){
+      if(xl.idx >= 0){ stop(e); xlPick(xl.idx); return true; }
+      if(xl.kind === 'select'){ stop(e); xlClose(); return true; }
+      xlClose(); return false;           // datalist, highlight nahi: typed text rakho, normal Enter (agla box)
+    }
+    if(k === 'Escape'){ stop(e); xlClose(); return true; }
+    if(k === 'Tab'){ xlClose(); return false; }
+    if(k === 'ArrowLeft' || k === 'ArrowRight'){
+      if(xl.kind === 'select'){ stop(e); return true; }
+      xlClose(); return false;
+    }
+    if(xl.kind === 'select' && k.length === 1 && !e.altKey){
+      stop(e);
+      var now = Date.now(); if(now - xl.bufT > 800) xl.buf = '';
+      xl.bufT = now; xl.buf += k.toLowerCase();
+      var hit = -1, b = xl.buf, cycle = (b.length === 1) || b.split('').every(function(ch){ return ch === b[0]; });
+      var needle = cycle ? b[0] : b, from = cycle ? xl.idx + 1 : Math.max(xl.idx, 0);
+      for(var t2 = 0; t2 < n; t2++){
+        var ii = (from + t2) % n, it = xl.items[ii];
+        if(it && !it.dis && String(it.text).toLowerCase().indexOf(needle) === 0){ hit = ii; break; }
+      }
+      if(hit >= 0) xlHighlight(hit, true);
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- datalist inputs: native popup ki jagah apni list (taaki keyboard se chale) ----------
+  function ensureDl(t){
+    if(t && t.tagName === 'INPUT' && t.hasAttribute('list')){ t.setAttribute('data-xl-list', t.getAttribute('list')); t.removeAttribute('list'); }
+  }
+  function dlShow(inp, all){
+    ensureDl(inp);
+    var dl = document.getElementById(inp.getAttribute('data-xl-list') || '');
+    if(!dl || !dl.options){ xlClose(); return; }
+    var v = all ? '' : String(inp.value || '').toLowerCase().trim(), starts = [], cont = [];
+    for(var i = 0; i < dl.options.length; i++){
+      var o = dl.options[i], val = o.value, lv = String(val).toLowerCase();
+      var it = {text:(o.label && o.label !== val) ? (val + ' \u2014 ' + o.label) : val, value:val};
+      if(!v || lv.indexOf(v) === 0) starts.push(it); else if(lv.indexOf(v) > -1) cont.push(it);
+    }
+    var items = starts.concat(cont).slice(0, 80);
+    if(!items.length || (items.length === 1 && String(items[0].value).toLowerCase() === v)){ xlClose(); return; }
+    xlOpen(inp, items, -1, 'datalist');
+  }
+
+  // ---------- app ki suggestion lists (item name, customer, supplier...) ----------
+  function getAppItems(l){
+    var a = l.querySelectorAll('.ac-item,.pur-ac-item,[onclick]'), out = [];
+    for(var i = 0; i < a.length; i++){
+      var x = a[i];
+      if(x === l || x.classList.contains('ac-fullname')) continue;
+      out.push(x);
+    }
+    return out;
+  }
+  function findAppList(inp){
+    var ir = inp.getBoundingClientRect(), nodes = document.querySelectorAll(APP_LIST_SEL);
+    for(var i = 0; i < nodes.length; i++){
+      var l = nodes[i];
+      if(l.contains(inp)) continue;
+      if(l.id === 'ac-mobile-layer' && !l.classList.contains('show')) continue;
+      var cs = getComputedStyle(l); if(cs.display === 'none' || cs.visibility === 'hidden') continue;
+      var r = l.getBoundingClientRect(); if(r.width < 2 || r.height < 2) continue;
+      var near = (Math.abs(r.top - ir.bottom) <= 50 || Math.abs(ir.top - r.bottom) <= 50);
+      var overlap = r.left < ir.right && r.right > ir.left;
+      if(!near || !overlap) continue;
+      if(getAppItems(l).length) return l;
+    }
+    return null;
+  }
+  function setHl(node, list){
+    if(appHl && appHl.classList) appHl.classList.remove('xl-hl');
+    appHl = node || null;
+    if(!node) return;
+    node.classList.add('xl-hl');
+    var lr = list.getBoundingClientRect(), nr = node.getBoundingClientRect();
+    if(nr.top < lr.top) list.scrollTop -= (lr.top - nr.top);
+    else if(nr.bottom > lr.bottom) list.scrollTop += (nr.bottom - lr.bottom);
+  }
+  function hideAppList(l){
+    if(l.id === 'ac-mobile-layer' && typeof window._hideACLayer === 'function'){ window._hideACLayer(); return; }
+    if(l.classList.contains('show')) l.classList.remove('show'); else l.style.display = 'none';
+  }
+  function appListKey(e){
+    var k = e.key;
+    if(k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter' && k !== 'Escape') return false;
+    if(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return false;
+    var inp = e.target;
+    if(!inp || inp.tagName !== 'INPUT' || !isTarget(inp)) return false;
+    var list = findAppList(inp); if(!list){ appHl = null; return false; }
+    var items = getAppItems(list), cur = items.indexOf(appHl);
+    if(k === 'Escape'){ stop(e); setHl(null); hideAppList(list); return true; }
+    if(k === 'ArrowDown'){ stop(e); setHl(items[cur < 0 ? 0 : Math.min(cur + 1, items.length - 1)], list); return true; }
+    if(k === 'ArrowUp'){ if(cur < 0) return false; stop(e); setHl(cur > 0 ? items[cur - 1] : null, list); return true; }
+    if(cur < 0) return false;                       // highlight nahi: normal Enter (agla box)
+    stop(e);
+    var it = items[cur], root = scopeRoot(inp), ci = idxOf(getCands(root), inp);
+    setHl(null);
+    try{ it.click(); }catch(x){}
+    setTimeout(function(){
+      var cs = getComputedStyle(list);
+      if(list.isConnected && cs.display !== 'none' && (list.id !== 'ac-mobile-layer' || list.classList.contains('show'))) hideAppList(list);
+    }, 0);
+    restoreFocus(inp, root, ci);
+    return true;
+  }
+
+  // ---------- "Add" wale box: Enter se Add ----------
+  function section(el){ return el.closest ? (el.closest('.set-section,.card-body,.card,.modal,[class*="modal"]') || null) : null; }
+  function findAddBtn(el, root, next){
+    var btns = root.querySelectorAll('button'), sec = section(el);
+    for(var i = 0; i < btns.length; i++){
+      var b = btns[i];
+      if(b.disabled || !(el.compareDocumentPosition(b) & 4)) continue;
+      if(next && !(next.compareDocumentPosition(b) & 2)) continue;       // button next box se pehle aana chahiye
+      var oc = b.getAttribute('onclick') || '', tx = b.textContent || '';
+      if(!(ADD_RX.test(oc) || ADD_RX.test(tx)) || ADD_EXCL.test(oc)) continue;
+      var r = b.getBoundingClientRect(); if(r.width < 2 || r.height < 2) continue;
+      if(section(b) !== sec) continue;
+      return b;
+    }
+    return null;
+  }
+  function afterAdd(btn){
+    setTimeout(function(){
+      var par = btn.parentElement; if(!par || !btn.isConnected) return;
+      var ins = [].filter.call(par.querySelectorAll('input'), isTarget);
+      if(ins.length && ins.every(function(i){ return !i.value; })) go(ins[0]);   // add ho gaya (boxes khali) to pehle box par wapas
+    }, 80);
+  }
+
+  // ---------- main key handlers ----------
+  // 1) capture: khuli list (custom dropdown / suggestion) ko pehle chance
+  document.addEventListener('keydown', function(e){
+    if(xl){ xlKey(e); return; }
+    appListKey(e);
+  }, true);
+
+  // 2) bubble: navigation
   document.addEventListener('keydown', function(e){
     var k = e.key, el = e.target;
-    var wasOpen = (openSel === el);
-    if(openSel && (k === 'Escape' || k === 'Enter' || k === 'Tab')) openSel = null;
-    if(el && el.tagName === 'SELECT' && (k === ' ' || k === 'F4' || (e.altKey && k === 'ArrowDown'))) openSel = el;
+    var wasNative = (nativeSel === el);
+    if(nativeSel && (k === 'Escape' || k === 'Enter' || k === 'Tab')) nativeSel = null;
+    if(lastCommit && k !== 'Enter' && !MODS[k]) lastCommit = null;
+
+    if(k === 'F2' && isTarget(el) && el.tagName !== 'SELECT'){
+      el.__xlEdit = true; e.preventDefault();
+      try{ var L = el.value.length; el.setSelectionRange(L, L); }catch(x){}
+      return;
+    }
+    if(e.defaultPrevented || e.isComposing) return;
+
+    // dropdown kholna
+    if(el && el.tagName === 'SELECT' && !useNative(el) && !el.disabled && !wasNative){
+      var plain = !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+      var openKey = (k === 'Enter' && plain) || (k === ' ' && plain) || k === 'F4' || (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp'));
+      if(openKey && !(k === 'Enter' && lastCommit && lastCommit.el === el)){
+        if(xlOpenSelect(el)){ e.preventDefault(); return; }
+      }
+    }
+    if(el && el.tagName === 'INPUT' && el.hasAttribute('data-xl-list') && e.altKey && k === 'ArrowDown'){
+      e.preventDefault(); dlShow(el, true); return;
+    }
+
     if(k === 'Enter'){
-      if(e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      if(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
       if(!isTarget(el) || el.tagName === 'TEXTAREA') return;
       if(el.hasAttribute('data-no-enter-nav') || el.hasAttribute('onkeydown') || el.hasAttribute('onkeypress') || el.hasAttribute('onkeyup')) return;
-      if(el.tagName === 'SELECT' && wasOpen) return;      // khule dropdown me Enter = option choose
-      var nx = nextInOrder(el, getCands(scopeRoot(el)));
-      e.preventDefault();                                  // aakhri box par bhi ruk jao (form submit/beep nahi)
+      if(el.tagName === 'SELECT' && wasNative) return;
+      var root = scopeRoot(el), nx = nextInOrder(el, getCands(root));
+      if(el.hasAttribute('data-xl-list') && !el.value && !(lastCommit && lastCommit.el === el)){
+        e.preventDefault(); dlShow(el, true); return;       // khali list-box par Enter: list khulti hai
+      }
+      var addBtn = findAddBtn(el, root, nx);
+      e.preventDefault();
+      lastCommit = null;
+      if(addBtn){ addBtn.click(); afterAdd(addBtn); return; }
       if(nx) go(nx);
       return;
     }
-    if(!ARROWS[k]){
-      if(el && el.__arrowFresh && k !== 'Shift' && k !== 'Tab' && k !== 'Control' && k !== 'Alt' && k !== 'Meta') el.__arrowFresh = false;
-      return;
-    }
-    if(e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+
+    if(!ARROWS[k]) return;
+    if(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     if(!isTarget(el) || el.hasAttribute('data-no-arrow-nav')) return;
-    if(el.tagName === 'SELECT' && openSel === el) return;
+    if(el.tagName === 'SELECT' && wasNative) return;
     if(!canLeave(el, k)) return;
     var next = pick(k, el, getCands(scopeRoot(el)));
-    e.preventDefault();          // number/select/date ki value galti se na badle
+    e.preventDefault();
     if(next) go(next);
   }, false);
 
+  // ---------- mouse / focus / input ----------
   document.addEventListener('mousedown', function(e){
-    var t = e.target;
-    if(t && t.__arrowFresh) t.__arrowFresh = false;
-    if(t && t.tagName === 'SELECT') openSel = (openSel === t) ? null : t; else openSel = null;
+    var t = e.target; lastMouse = Date.now(); lastCommit = null;
+    if(xl && !xl.pop.contains(t) && t !== xl.anchor) xlClose();
+    if(!t || !t.tagName) return;
+    if(t.tagName === 'SELECT'){
+      if(!useNative(t) && !t.disabled && e.button === 0 && finePointer()){
+        e.preventDefault(); try{ t.focus(); }catch(x){}
+        nativeSel = null;
+        if(xl && xl.anchor === t) xlClose(); else xlOpenSelect(t);
+        return;
+      }
+      nativeSel = (nativeSel === t) ? null : t;     // touch: native dropdown
+    } else {
+      nativeSel = null;
+      if(t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') t.__xlEdit = true;   // click = edit mode
+    }
   }, true);
-  document.addEventListener('input', function(e){ if(e.target) e.target.__arrowFresh = false; }, true);
-  document.addEventListener('change', function(){ openSel = null; }, true);
-  document.addEventListener('focusout', function(e){ if(openSel === e.target) openSel = null; }, true);
+  document.addEventListener('focusin', function(e){
+    var t = e.target; ensureDl(t);
+    if(t && Date.now() - lastMouse > 150) t.__xlEdit = false;
+  }, true);
+  document.addEventListener('pointerdown', function(e){ ensureDl(e.target); }, true);
+  document.addEventListener('mouseover', function(e){ ensureDl(e.target); }, true);
+  document.addEventListener('input', function(e){
+    var t = e.target;
+    if(picking || !t || t.tagName !== 'INPUT' || !t.hasAttribute('data-xl-list')) return;
+    if(document.activeElement === t) dlShow(t, false);
+  }, true);
+  document.addEventListener('change', function(){ nativeSel = null; }, true);
+  document.addEventListener('focusout', function(e){
+    if(xl && e.target === xl.anchor) xlClose();
+    if(lastCommit && lastCommit.el === e.target) lastCommit = null;
+    if(nativeSel === e.target) nativeSel = null;
+  }, true);
+  window.addEventListener('scroll', function(e){ if(xl && !(xl.pop && xl.pop.contains(e.target))) xlClose(); }, true);
+  window.addEventListener('resize', function(){ xlClose(); });
 })();
 </script>
 
