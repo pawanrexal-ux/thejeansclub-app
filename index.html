@@ -992,6 +992,37 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
 .dp-quick button span{font-size:20px;line-height:1;}
 .dp-quick button:active{transform:scale(.96);}
 .dp-hint{font:11px/1.4 Arial,sans-serif;color:var(--mu);text-align:center;margin:0 4px 4px;}
+
+/* ===== DASHBOARD UPGRADE v2: tints, sparkline, alerts ===== */
+#page-dashboard .stat-card.gold{background:linear-gradient(160deg,#fff7e3 0%,#fff 72%);}
+#page-dashboard .stat-card.red{background:linear-gradient(160deg,#ffefed 0%,#fff 72%);}
+#page-dashboard .stat-card.blue{background:linear-gradient(160deg,#eaf3ff 0%,#fff 72%);}
+#page-dashboard .stat-card.green{background:linear-gradient(160deg,#eaf7ec 0%,#fff 72%);}
+#page-dashboard .stat-card.purple{background:linear-gradient(160deg,#f6ebfb 0%,#fff 72%);}
+#page-dashboard .stat-card.orange{background:linear-gradient(160deg,#fff1e6 0%,#fff 72%);}
+#page-dashboard .dp-chart{border-top:3px solid var(--gl);}
+.dp-hero::before{content:"";position:absolute;left:-40px;bottom:-60px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.05);pointer-events:none;}
+.dp-hero-mid{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:2px;}
+.dp-hero-mid>div:first-child{flex-shrink:0;}
+.dp-hero-trend{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;background:rgba(255,255,255,.12);}
+.dp-hero-trend.up{color:#8ff0b8;}
+.dp-hero-trend.down{color:#ffaba0;}
+.dp-hero-spark{flex:1;min-width:100px;max-width:190px;text-align:right;}
+.dp-hero-spark small{display:block;font-size:9.5px;letter-spacing:1px;opacity:.6;margin-top:2px;}
+.dp-quick button span{width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#e8f3ed,#d0e6da);font-size:19px;}
+.dp-quick button:nth-child(2) span{background:linear-gradient(135deg,#e9f1fc,#d2e3f8);}
+.dp-quick button:nth-child(3) span{background:linear-gradient(135deg,#fdeee2,#f9dcc4);}
+.dp-quick button:nth-child(4) span{background:linear-gradient(135deg,#fbf2d9,#f3e3ab);}
+.dp-alerts{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+.dp-alerts::-webkit-scrollbar{display:none;}
+.dp-al{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:8px 12px;border-radius:12px;font:700 11.5px Arial,sans-serif;background:#fff;border:1px solid rgba(36,97,77,.14);box-shadow:0 2px 8px rgba(20,52,42,.07);color:#2b3a33;white-space:nowrap;}
+.dp-al i{font-style:normal;font-size:15px;}
+.dp-al.red{background:#fff1ef;border-color:#f3c3bc;color:#a32a1d;}
+.dp-al.orange{background:#fff4e8;border-color:#f5d2ad;color:#a85600;}
+.dp-al.purple{background:#f8eefc;border-color:#e0c3ee;color:#6d1f8c;}
+.dp-al.blue{background:#edf5ff;border-color:#bcd6f5;color:#12579f;}
+.dp-al.ok{background:#eef8f1;border-color:#c5e4cf;color:#1f6b3a;}
+#page-dashboard .dp-al[data-nav]::after{display:none;}
 </style>
 </head>
 <body>
@@ -1105,6 +1136,7 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
           <button type="button" onclick="dashGo('expensenew')"><span>&#128184;</span>Expense</button>
           <button type="button" onclick="dashGo('inventory')"><span>&#128230;</span>Stock</button>
         </div>
+        <div class="dp-alerts" id="dash-alerts"></div>
         <div class="dp-hint">&#128070;&#128070; Kisi bhi box par <b>double-tap / double-click</b> karein &mdash; seedha uski details khul jayengi</div>
         <div class="card dp-filter">
           <div class="dp-chips" id="dash-chips"></div>
@@ -11762,12 +11794,40 @@ function renderDashPro(){
       else if(i.payMode === 'UPI' || i.payMode === 'Bank') tUpi += pd;
       else if(i.payMode === 'Split'){ var cc = Math.min(pd, i.cashAmt||0); tCash += cc; tUpi += pd - cc; }
     });
+    // 7-din sparkline + kal se compare
+    var _ymd = function(d){ return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); };
+    var _base = new Date(today+'T00:00:00'), sp7 = [], k7, ySales = 0;
+    for(k7 = 6; k7 >= 0; k7--){
+      var _dd = new Date(_base); _dd.setDate(_dd.getDate() - k7);
+      var _ds = _ymd(_dd), _sv = 0;
+      invs.forEach(function(i){ if(i.invDate === _ds) _sv += (i.total||0); });
+      sp7.push(_sv); if(k7 === 1) ySales = _sv;
+    }
+    var spMax = Math.max.apply(null, sp7) || 1, spPts = sp7.map(function(v, k){ return (k*100/6).toFixed(1)+','+(34 - v*30/spMax).toFixed(1); });
+    var sparkSvg = '<svg viewBox="0 0 100 40" preserveAspectRatio="none" width="100%" height="44" style="display:block;overflow:visible;"><defs><linearGradient id="dpSpG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3e2b0" stop-opacity=".45"/><stop offset="1" stop-color="#f3e2b0" stop-opacity="0"/></linearGradient></defs>'
+      + '<polygon points="0,40 '+spPts.join(' ')+' 100,40" fill="url(#dpSpG)"/><polyline points="'+spPts.join(' ')+'" fill="none" stroke="#f3e2b0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>';
+    var trendHtml = '';
+    if(ySales > 0){ var tp = (todaySales - ySales)*100/ySales; trendHtml = '<span class="dp-hero-trend '+(tp >= 0 ? 'up' : 'down')+'">'+(tp >= 0 ? '▲ ' : '▼ ')+Math.abs(Math.round(tp))+'% vs kal</span>'; }
+    else if(todaySales > 0){ trendHtml = '<span class="dp-hero-trend up">Kal koi sale nahi thi</span>'; }
     heroEl.setAttribute('data-nav', 'history');
     heroEl.innerHTML =
       '<div class="dp-hero-top"><div><div class="dp-hero-greet">'+greet+' 👋</div><div class="dp-hero-date">'+DAYN[_hd.getDay()]+' · '+ddmmyyyy(today)+'</div></div>'
       + '<div class="dp-hero-badge">🧾 '+tInv.length+' invoice'+(tInv.length === 1 ? '' : 's')+' aaj</div></div>'
-      + '<div class="dp-hero-lbl">AAJ KI SALES</div><div class="dp-hero-val">'+fmt(todaySales)+'</div>'
+      + '<div class="dp-hero-lbl">AAJ KI SALES</div><div class="dp-hero-mid"><div><div class="dp-hero-val">'+fmt(todaySales)+'</div>'+trendHtml+'</div><div class="dp-hero-spark">'+sparkSvg+'<small>LAST 7 DIN</small></div></div>'
       + '<div class="dp-hero-chips"><span>💵 Cash <b>'+dpShort(tCash)+'</b></span><span>📲 UPI/Bank <b>'+dpShort(tUpi)+'</b></span><span>⏳ Baaki <b>'+dpShort(tPend)+'</b></span></div>';
+  }
+
+  // ---- ALERTS strip ----
+  var alEl = document.getElementById('dash-alerts');
+  if(alEl){
+    var al = [];
+    if(lowCnt > 0) al.push(['⚠️', lowCnt+' item low stock', 'lowlist', 'red']);
+    if(cd.grand > 0) al.push(['⏳', fmt(cd.grand)+' udhaar baaki ('+cd.groups.length+')', 'pending', 'orange']);
+    if(isAdmin && supOut > 0) al.push(['🏭', fmt(supOut)+' suppliers ko dena', 'supplierpending', 'blue']);
+    if(isAdmin && dead.items > 0) al.push(['💤', dead.items+' dead stock items', 'deadstock', 'purple']);
+    alEl.innerHTML = al.length
+      ? al.map(function(a){ return '<div class="dp-al '+a[3]+'" data-nav="'+a[2]+'"><i>'+a[0]+'</i>'+a[1]+'</div>'; }).join('')
+      : '<div class="dp-al ok"><i>✅</i>Sab theek hai — koi pending alert nahi</div>';
   }
 
   // ---- KPI cards ----
