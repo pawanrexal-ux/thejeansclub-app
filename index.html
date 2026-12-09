@@ -1023,6 +1023,28 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
 .dp-al.blue{background:#edf5ff;border-color:#bcd6f5;color:#12579f;}
 
 /* ===== GLOBAL SEARCH ===== */
+
+/* ===== UDHAAR REMINDER + AGING ===== */
+.dp-d{display:inline-block;margin-top:4px;font:700 10px Arial,sans-serif;padding:2px 8px;border-radius:9px;white-space:nowrap;}
+.dp-d.up{background:#e6f5ea;color:#1f6b3a;}
+.dp-d.down{background:#fde7e4;color:#a32a1d;}
+.dp-d.flat{background:#eef1ef;color:#5b6d65;}
+.pa-strip{display:flex;gap:7px;overflow-x:auto;padding:10px 12px;background:#fff;border-bottom:1px solid var(--bdr);scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.pa-strip::-webkit-scrollbar{display:none;}
+.pa-chip{flex:0 0 auto;border:1px solid rgba(36,97,77,.2);background:#f6faf7;border-radius:12px;padding:7px 12px;font:700 11px Arial,sans-serif;color:#2b3a33;cursor:pointer;text-align:left;line-height:1.35;}
+.pa-chip small{display:block;font-weight:600;font-size:10px;opacity:.75;}
+.pa-chip.on{background:#14342A;color:#fff;border-color:#14342A;}
+.pa-chip.g1{border-color:#bfe3cb;}
+.pa-chip.g2{border-color:#f5d2ad;background:#fff7ee;}
+.pa-chip.g3{border-color:#f3c3bc;background:#fff1ef;}
+.pa-chip.on.g2,.pa-chip.on.g3{background:#14342A;border-color:#14342A;}
+.pa-age{display:inline-block;margin-top:3px;font:700 10px Arial,sans-serif;padding:2px 8px;border-radius:10px;}
+.pa-age.a1{background:#e6f5ea;color:#1f6b3a;}
+.pa-age.a2{background:#fff1e0;color:#a85600;}
+.pa-age.a3{background:#fde7e4;color:#a32a1d;}
+.pa-rem{margin-top:6px;border:none;background:#1fa855;color:#fff;border-radius:18px;padding:7px 12px;font:700 11.5px Arial,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(31,168,85,.3);}
+.pa-rem:active{transform:scale(.95);}
+.pa-last{font:10px Arial,sans-serif;color:var(--mu);margin-top:2px;}
 .gs-btn{width:36px;height:36px;border-radius:50%;border:1px solid var(--bdrg);background:#fff;color:var(--g);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .1s;}
 .gs-btn:hover{background:#eef5f1;}
 .gs-btn:active{transform:scale(.92);}
@@ -1178,10 +1200,10 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
           <div class="dp-custom" id="dash-custom"><label>Se <input type="date" id="dash-from" onchange="dashCustom()"/></label><label>Tak <input type="date" id="dash-to" onchange="dashCustom()"/></label></div>
           <div class="dp-rangelbl" id="dash-rangelbl"></div>
         </div>
-        <div class="dp-title">&#128197; Sales</div>
+        <div class="dp-title" id="dash-stitle">&#128197; Sales</div>
         <div class="stats-grid" id="dash-stats"></div>
         <div id="dash-period-wrap"><div class="dp-title" id="dash-ptitle"></div><div class="stats-grid" id="dash-period"></div></div>
-        <div class="dp-title">&#127974; Business Snapshot</div>
+        <div class="dp-title" id="dash-snaptitle">&#127974; Business Snapshot</div>
         <div class="stats-grid" id="dash-snap"></div>
         <div class="dp-title">&#128200; Graphs</div>
         <div class="dp-grid dp-wide" id="dash-charts"></div>
@@ -11793,8 +11815,9 @@ function renderDashPro(){
   var cm = monthKey(today);
   var tInv = invs.filter(function(i){ return i.invDate === today; });
   var mInv = invs.filter(function(i){ return monthKey(i.invDate) === cm; });
-  var todaySales = tInv.reduce(function(s, i){ return s + (i.total||0); }, 0);
-  var monthSales = mInv.reduce(function(s, i){ return s + (i.total||0); }, 0);
+  var _discIn = function(fnc){ var t = 0; recs.forEach(function(r){ if((r.discountAmt||0) > 0 && fnc(String(r.date||'').slice(0,10))) t += r.discountAmt; }); return t; };
+  var todaySales = tInv.reduce(function(s, i){ return s + (i.total||0); }, 0) - _discIn(function(d){ return d === today; });
+  var monthSales = mInv.reduce(function(s, i){ return s + (i.total||0); }, 0) - _discIn(function(d){ return monthKey(d) === cm; });
   var pInv = invs.filter(function(i){ return inR(i.invDate); });
   var recDisc = 0; recs.forEach(function(r){ if((r.discountAmt||0) > 0 && inR(r.date)) recDisc += r.discountAmt; });
   var pSales = pInv.reduce(function(s, i){ return s + (i.total||0); }, 0) - recDisc;     // P&L jaisa: receipt chhoot minus
@@ -11802,6 +11825,41 @@ function renderDashPro(){
   var pExp = exps.filter(function(e){ return inR(e.date); }).reduce(function(s, e){ return s + (e.amount||0); }, 0);
   var gross = pSales - pPur, net = gross - pExp;
   var margin = pSales > 0 ? net*100/pSales : 0;
+
+  // ---- pichle period se compare (taaki farak dikhe) ----
+  var _len = Math.round((_dsParse(R.to) - _dsParse(R.from))/86400000) + 1, pvFrom, pvTo, pvLbl;
+  if(R.type === 'month'){
+    var _f = _dsParse(R.from), _pf = new Date(_f.getFullYear(), _f.getMonth()-1, 1);
+    var _pt = new Date(_pf.getFullYear(), _pf.getMonth(), Math.min(_len, new Date(_pf.getFullYear(), _pf.getMonth()+1, 0).getDate()));
+    pvFrom = dpIso(_pf); pvTo = dpIso(_pt); pvLbl = 'vs pichla mahina';
+  } else {
+    var _pe = _dsParse(R.from); _pe.setDate(_pe.getDate()-1); var _ps = new Date(_pe); _ps.setDate(_ps.getDate()-(_len-1));
+    pvFrom = dpIso(_ps); pvTo = dpIso(_pe); pvLbl = R.type === 'today' ? 'vs kal' : (R.type === '7d' ? 'vs pichle 7 din' : 'vs pichla period');
+  }
+  var inP = function(d){ d = String(d||'').slice(0,10); return d >= pvFrom && d <= pvTo; };
+  var pvRecDisc = 0; recs.forEach(function(r){ if((r.discountAmt||0) > 0 && inP(r.date)) pvRecDisc += r.discountAmt; });
+  var pvSales = invs.filter(function(i){ return inP(i.invDate); }).reduce(function(s, i){ return s + (i.total||0); }, 0) - pvRecDisc;
+  var pvPur = purs.filter(function(x){ return inP(x.date); }).reduce(function(s, x){ return s + (x.totalCost||0); }, 0);
+  var pvExp = exps.filter(function(x){ return inP(x.date); }).reduce(function(s, x){ return s + (x.amount||0); }, 0);
+  var pvGross = pvSales - pvPur, pvNet = pvGross - pvExp;
+  var dpDelta = function(cur, prev, neutral){
+    cur = Number(cur)||0; prev = Number(prev)||0;
+    if(!cur && !prev) return '';
+    if(!prev) return '<span class="dp-d flat">'+pvLbl.replace('vs ','')+' 0 tha</span>';
+    var pc = (cur - prev)*100/Math.abs(prev);
+    if(Math.abs(pc) < 0.5) return '<span class="dp-d flat">= '+pvLbl+'</span>';
+    return '<span class="dp-d '+(neutral ? 'flat' : (pc >= 0 ? 'up' : 'down'))+'">'+(pc >= 0 ? '▲ ' : '▼ ')+Math.abs(Math.round(pc))+'% '+pvLbl+'</span>';
+  };
+  // is period me kitna mila (cash/UPI) aur kitna naya udhaar bana
+  var kCash = 0, kUpi = 0, kPend = 0, kBill = 0;
+  pInv.forEach(function(i){
+    var tt = i.total||0, pp = (i.payStatus === 'Pending' || i.payStatus === 'Partial') ? Math.max(0, tt - (i.paidAmount||0)) : 0, pd = Math.max(0, tt - pp);
+    kBill += tt; kPend += pp;
+    if(i.payMode === 'Cash') kCash += pd;
+    else if(i.payMode === 'UPI' || i.payMode === 'Bank') kUpi += pd;
+    else if(i.payMode === 'Split'){ var cc2 = Math.min(pd, i.cashAmt||0); kCash += cc2; kUpi += pd - cc2; }
+  });
+  var avgBill = pInv.length ? kBill/pInv.length : 0;
   var cd = {grand:0, invCount:0, groups:[]};
   try{ cd = _tgBuildCustomerDues(); }catch(e){ cd.grand = invs.filter(function(i){ return i.payStatus === 'Pending' || i.payStatus === 'Partial'; }).reduce(function(s, i){ return s + ((i.total||0)-(i.paidAmount||0)); }, 0); }
   var supOut = 0, supSet = {};
@@ -11868,19 +11926,25 @@ function renderDashPro(){
   // ---- KPI cards ----
   var el = document.getElementById('dash-stats');
   if(el) el.innerHTML =
-    dpCard('gold', '🧾', "Today's Sales", fmt(todaySales), tInv.length+' invoices aaj', 'history') +
-    dpCard('', '📈', 'Monthly Sales', fmt(monthSales), mInv.length+' invoices is mahine', 'salesreport') +
-    dpCard('green', '💰', 'Sales · '+(R.type === 'today' ? 'Aaj' : R.type === '7d' ? '7 Days' : R.type === 'month' ? 'This Month' : 'Custom'), fmt(pSales), pInv.length+' invoices'+(recDisc > 0 ? ' · chhoot '+fmt(recDisc)+' minus' : ''), 'salesreport');
+    dpCard('green', '💰', 'Sales', fmt(pSales), pInv.length+' invoices'+(recDisc > 0 ? ' · chhoot '+fmt(recDisc)+' minus' : '')+'<br>'+dpDelta(pSales, pvSales), 'salesreport') +
+    dpCard('gold', '🧮', 'Avg Bill', fmt(avgBill), 'Per invoice average', 'salesreport') +
+    dpCard('blue', '✅', 'Collected', fmt(kCash + kUpi), 'Cash '+dpShort(kCash)+' · UPI/Bank '+dpShort(kUpi), 'payments') +
+    dpCard('red', '⏳', 'Naya Udhaar', fmt(kPend), 'Is period ke invoices ka baaki', 'pending');
+  var st = document.getElementById('dash-stitle'); if(st) st.textContent = '📅 Sales — '+R.label;
+  var snt = document.getElementById('dash-snaptitle'); if(snt) snt.textContent = '🏦 Abhi ka Snapshot (period se alag)';
   var pw = document.getElementById('dash-period-wrap');
   if(pw) pw.style.display = isAdmin ? '' : 'none';
   var pt = document.getElementById('dash-ptitle'); if(pt) pt.textContent = '🛒 Purchase & Profit — '+R.label;
   el = document.getElementById('dash-period');
   if(el) el.innerHTML = isAdmin ?
-    dpCard('orange', '🛒', 'Total Purchase', fmt(pPur), 'Is period ki kharid', 'purchaselist') +
-    dpCard(gross >= 0 ? 'blue' : 'red', '📊', 'Gross Profit', dpMoney(gross), 'Sales − Purchase', 'pnl') +
-    dpCard(net >= 0 ? 'green' : 'red', net >= 0 ? '📈' : '📉', 'Net Profit', dpMoney(net), 'Expenses '+fmt(pExp)+' · margin '+margin.toFixed(1)+'%', 'pnl') : '';
+    dpCard('orange', '🛒', 'Total Purchase', fmt(pPur), 'Is period ki kharid<br>'+dpDelta(pPur, pvPur, true), 'purchaselist') +
+    dpCard('purple', '💸', 'Expenses', fmt(pExp), 'Is period ka kharcha<br>'+dpDelta(pExp, pvExp, true), 'expenselist') +
+    dpCard(gross >= 0 ? 'blue' : 'red', '📊', 'Gross Profit', dpMoney(gross), 'Sales − Purchase<br>'+dpDelta(gross, pvGross), 'pnl') +
+    dpCard(net >= 0 ? 'green' : 'red', net >= 0 ? '📈' : '📉', 'Net Profit', dpMoney(net), 'margin '+margin.toFixed(1)+'%<br>'+dpDelta(net, pvNet), 'pnl') : '';
   el = document.getElementById('dash-snap');
   if(el) el.innerHTML =
+    dpCard('gold', '🧾', "Today's Sales", fmt(todaySales), tInv.length+' invoices aaj', 'history') +
+    dpCard('', '📈', 'Monthly Sales', fmt(monthSales), mInv.length+' invoices is mahine', 'salesreport') +
     dpCard('red', '⏳', 'Total Outstanding', fmt(cd.grand), cd.groups.length+' customers · '+cd.invCount+' invoices (baaki)', 'pending') +
     (isAdmin ? dpCard('orange', '🏭', 'Supplier Outstanding', fmt(supOut), Object.keys(supSet).length+' suppliers ko dena hai', 'supplierpending') : '') +
     (isAdmin ? dpCard('gold', '📦', 'Total Stock Value', fmt(stockVal), stockItems.length+' items (cost rate se)', 'inventory') : '') +
@@ -14112,6 +14176,41 @@ function groupPendingByCustomer(pendInvs){
   return _groups;
 }
 
+
+// ===== UDHAAR AGING + WHATSAPP REMINDER =====
+var _pendAge = 'all', _pendGroupsView = [];
+function _pendDays(d){
+  var a = new Date(String(d||'').slice(0,10)+'T00:00:00'), b = new Date(nowDate()+'T00:00:00');
+  var n = Math.floor((b - a)/86400000); return isNaN(n) ? 0 : Math.max(0, n);
+}
+function _pendBucket(days){ return days <= 30 ? 1 : (days <= 60 ? 2 : 3); }
+function pendSetAge(k){ _pendAge = k; renderPendingDashboard(); }
+function _remKey(g){ return String(g.name||'').trim().toLowerCase()+'|'+String(g.phone||'').replace(/\D/g,'').slice(-10); }
+function _remAgo(iso){
+  var d = Math.floor((Date.now() - new Date(iso).getTime())/86400000);
+  return isNaN(d) ? '' : (d <= 0 ? 'aaj' : d+' din pehle');
+}
+function pendRemind(gi){
+  var g = _pendGroupsView[gi]; if(!g) return;
+  var biz = (SETTINGS && SETTINGS.biz) || 'The Jeans Club';
+  var rs = function(n){ return 'Rs.'+Math.round(n||0).toLocaleString('en-IN'); };
+  var invs = g.invs.slice().sort(function(a,b){ return String(a.invDate||'').localeCompare(String(b.invDate||'')); });
+  var lines = invs.slice(0, 8).map(function(i){
+    var due = (i.total||0) - (i.paidAmount||0), dd = _pendDays(i.invDate);
+    return '• '+i.invNo+' ('+ddmmyyyy(String(i.invDate||'').slice(0,10)).replace(/\./g,'/')+(dd > 0 ? ', '+dd+' din' : '')+') – '+rs(due);
+  });
+  if(invs.length > 8) lines.push('... aur '+(invs.length-8)+' invoice');
+  var msg = '*'+biz+'*\n\nNamaste '+(g.name||'Customer')+',\nAapke neeche diye invoice ka payment abhi baaki hai:\n\n'
+    + lines.join('\n')+'\n\n*Kul baaki: '+rs(g.pend)+'*\n\nKripya jaldi payment kar dein. Dhanyavaad!';
+  var ph = String(g.phone||'').replace(/\D/g,''); if(ph.length > 10) ph = ph.slice(-10);
+  var url;
+  if(ph.length === 10){ url = 'https://wa.me/91'+ph+'?text='+encodeURIComponent(msg); }
+  else { url = 'https://wa.me/?text='+encodeURIComponent(msg); showToast('Number nahi hai — contact chunein','warn'); }
+  var w = null; try{ w = window.open(url, '_blank'); }catch(e){}
+  if(!w){ window.location.href = url; }
+  try{ var lg = LS.get('reminderLog') || {}; lg[_remKey(g)] = new Date().toISOString(); LS.set('reminderLog', lg); }catch(e){}
+  setTimeout(function(){ try{ renderPendingDashboard(); }catch(e){} }, 400);
+}
 function renderPendingDashboard(){
   invoices = LS.get('invoices')||invoices||[];
   pendingPayments = LS.get('pendingPayments')||[];
@@ -14182,9 +14281,28 @@ function renderPendingDashboard(){
   // Customer-wise grouping: ek customer ke saare pending invoices ek hi card me + customer total
   var _groups = groupPendingByCustomer(pendInvs);
   _groups.sort(function(a,b){ return b.pend-a.pend; });
+  // Aging: customer ka sabse purana baaki invoice kitne din purana hai
+  _groups.forEach(function(g){
+    g.age = 0; g.invs.forEach(function(i){ var d = _pendDays(i.invDate); if(d > g.age) g.age = d; });
+    g.bk = _pendBucket(g.age);
+  });
+  var _bk = {1:{n:0,t:0}, 2:{n:0,t:0}, 3:{n:0,t:0}};
+  _groups.forEach(function(g){ _bk[g.bk].n++; _bk[g.bk].t += g.pend; });
+  var _allT = _groups.reduce(function(s,g){ return s+g.pend; }, 0);
+  var _strip = '<div class="pa-strip">'
+    + '<button type="button" class="pa-chip'+(_pendAge === 'all' ? ' on' : '')+'" onclick="pendSetAge(\'all\')">Sab ('+_groups.length+')<small>'+fmt(_allT)+'</small></button>'
+    + [[1,'0–30 din','g1'],[2,'31–60 din','g2'],[3,'60+ din','g3']].map(function(x){
+        return '<button type="button" class="pa-chip '+x[2]+(String(_pendAge) === String(x[0]) ? ' on' : '')+'" onclick="pendSetAge('+x[0]+')">'+x[1]+' ('+_bk[x[0]].n+')<small>'+fmt(_bk[x[0]].t)+'</small></button>';
+      }).join('')
+    + '</div>';
+  if(_pendAge !== 'all'){ _groups = _groups.filter(function(g){ return g.bk === _pendAge; }); }
+  if(_pendAge !== 'all') _groups.sort(function(a,b){ return b.age-a.age; });
+  _pendGroupsView = _groups;
+  var _remLog = {}; try{ _remLog = LS.get('reminderLog') || {}; }catch(e){}
 
   var h='';
-  _groups.forEach(function(g){
+  if(!_groups.length) h = '<div style="text-align:center;padding:30px;color:var(--mu);font-family:Arial,sans-serif;font-size:13px;">Is group me koi customer nahi</div>';
+  _groups.forEach(function(g, gi){
     g.invs.sort(function(a,b){ return String(a.invDate||'').localeCompare(String(b.invDate||'')); });
     h+='<div style="border-bottom:2px solid var(--bdr);">'
       // Customer header with total
@@ -14193,11 +14311,14 @@ function renderPendingDashboard(){
       +(g.phone?'<div style="font-size:10px;color:var(--mu);font-family:Arial,sans-serif;">'+escH(g.phone)+'</div>':'')
       +(g.addr?'<div style="font-size:10px;color:var(--mu);font-family:Arial,sans-serif;">'+escH(g.addr)+'</div>':'')
       +'<div style="font-size:10px;color:var(--mu);font-family:Arial,sans-serif;">'+g.invs.length+' pending invoice'+(g.invs.length>1?'s':'')+'</div>'
+      +'<span class="pa-age a'+g.bk+'">⏰ '+g.age+' din purana</span>'
       +'</div>'
       +'<div style="text-align:right;flex-shrink:0;">'
       +'<div style="font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--mu);font-family:Arial,sans-serif;">Total Due</div>'
       +'<div style="font-family:Arial,sans-serif;font-size:20px;font-weight:700;color:#e65100;">'+fmt(g.pend)+'</div>'
       +'<div style="font-size:10px;color:var(--mu);">of '+fmt(g.total)+'</div>'
+      +'<button type="button" class="pa-rem" onclick="pendRemind('+gi+')">📲 Reminder</button>'
+      +(_remLog[_remKey(g)] ? '<div class="pa-last">Last: '+_remAgo(_remLog[_remKey(g)])+'</div>' : '')
       +'</div>'
       +'</div>';
     // Invoice-wise rows under this customer
@@ -14215,7 +14336,7 @@ function renderPendingDashboard(){
     });
     h+='</div>';
   });
-  pl.innerHTML=h;
+  pl.innerHTML=_strip+h;
 }
 
 function renderPendingReceipts(){
