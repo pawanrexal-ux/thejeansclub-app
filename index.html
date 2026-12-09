@@ -1025,6 +1025,9 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
 /* ===== GLOBAL SEARCH ===== */
 
 /* ===== UDHAAR REMINDER + AGING ===== */
+.dp-note{margin:2px 2px 10px;font:11.5px/1.5 Arial,sans-serif;color:#5b6d65;}
+.dp-warn{margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#fff4e8;border:1px solid #f5d2ad;color:#a85600;font:700 12px/1.45 Arial,sans-serif;}
+.dp-warn small{display:block;font-weight:600;font-size:10.5px;opacity:.85;margin-top:2px;}
 .dp-d{display:inline-block;margin-top:4px;font:700 10px Arial,sans-serif;padding:2px 8px;border-radius:9px;white-space:nowrap;}
 .dp-d.up{background:#e6f5ea;color:#1f6b3a;}
 .dp-d.down{background:#fde7e4;color:#a32a1d;}
@@ -1202,7 +1205,7 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
         </div>
         <div class="dp-title" id="dash-stitle">&#128197; Sales</div>
         <div class="stats-grid" id="dash-stats"></div>
-        <div id="dash-period-wrap"><div class="dp-title" id="dash-ptitle"></div><div class="stats-grid" id="dash-period"></div></div>
+        <div id="dash-period-wrap"><div class="dp-title" id="dash-ptitle"></div><div class="stats-grid" id="dash-period"></div><div id="dash-profnote"></div></div>
         <div class="dp-title" id="dash-snaptitle">&#127974; Business Snapshot</div>
         <div class="stats-grid" id="dash-snap"></div>
         <div class="dp-title">&#128200; Graphs</div>
@@ -2403,6 +2406,7 @@ body,.app-layout,.main-area{overflow:hidden;overflow:clip;}
             <option>Shop Upgrade / Furniture</option>
             <option>Marketing &amp; Promotion</option>
             <option>Transport / Freight</option>
+            <option>EMI / Debt</option>
             <option>Miscellaneous</option>
           </select>
         </div>
@@ -8488,6 +8492,26 @@ function collectFormData(){
   };
 }
 
+
+// ===== ASLI PROFIT: invoice save hote waqt har item ki lagat (cost) save ho jaati hai =====
+// Taaki baad me stock ka cost badle to purane invoice ka profit na badle. Customer link / PDF me cost nahi jaata.
+function _tjcSnapCost(list, oldInv){
+  var cm = {}, old = {};
+  (stockItems || []).forEach(function(x){ var k = String(x.name||'').trim().toLowerCase(); var c = parseFloat(x.cost)||0; if(k && c > 0) cm[k] = c; });
+  if(oldInv && Array.isArray(oldInv.items)) oldInv.items.forEach(function(o){
+    var k = String((o && o.name)||'').trim().toLowerCase();
+    if(k && o.cost !== undefined && o.cost !== null && o.cost !== '') old[k] = o.cost;
+  });
+  return (list || []).map(function(it){
+    var o = {}; for(var key in it){ if(Object.prototype.hasOwnProperty.call(it, key)) o[key] = it[key]; }
+    var k = String(o.name||'').trim().toLowerCase();
+    if(k && (o.cost === undefined || o.cost === null || o.cost === '')){
+      if(old[k] !== undefined) o.cost = old[k];
+      else if(cm[k] !== undefined) o.cost = cm[k];
+    }
+    return o;
+  });
+}
 // ── persistInvoice: claims number + saves to array + Firebase. Returns Promise<inv> ──
 function persistInvoice(fd){
   // Edit mode: always keep original invoice number, never claim a new one
@@ -8497,7 +8521,7 @@ function persistInvoice(fd){
   return numP.then(function(finalInvNo){
     var inv = {id:Date.now(), invNo:finalInvNo, invDate:fd.invDate, custName:fd.custName,
       custPhone:fd.custPhone, custAddr:fd.custAddr, payMode:fd.pm, payStatus:fd.ps,
-      cashAmt:fd.cashAmt, upiAmt:fd.upiAmt, note:fd.note, items:fd.items,
+      cashAmt:fd.cashAmt, upiAmt:fd.upiAmt, note:fd.note, items:_tjcSnapCost(fd.items, isEditMode ? invoices.find(function(i){ return i.id===editingInvId; }) : null),
       sub:fd.sub, disc:fd.disc, gstByRate:fd.gstByRate, totalGst:fd.totalGst,
       gstType:fd.gstType, total:fd.total, savedAt:new Date().toISOString(),
       paidAmount: fd.ps==='Paid' ? fd.total : fd.ps==='Partial' ? (fd.paidAmount||0) : 0,
@@ -11860,6 +11884,28 @@ function renderDashPro(){
     else if(i.payMode === 'Split'){ var cc2 = Math.min(pd, i.cashAmt||0); kCash += cc2; kUpi += pd - cc2; }
   });
   var avgBill = pInv.length ? kBill/pInv.length : 0;
+
+  // ---- ASLI PROFIT: Sales − Maal ki lagat (COGS) ----
+  var _cm = {}; stockItems.forEach(function(x){ var k = String(x.name||'').trim().toLowerCase(); if(k) _cm[k] = parseFloat(x.cost)||0; });
+  var _itemCost = function(it){ if(it.cost !== undefined && it.cost !== null && it.cost !== '') return parseFloat(it.cost)||0; return _cm[String(it.name||'').trim().toLowerCase()] || 0; };
+  var _invCogs = function(inv, miss){
+    var t = 0;
+    (inv.items || []).forEach(function(it){
+      var nm = String(it.name||'').trim(); if(!nm) return;
+      var q = parseFloat(it.qty)||0, c = _itemCost(it);
+      if(!c && miss) miss[nm.toLowerCase()] = nm;
+      t += q*c;
+    });
+    return t;
+  };
+  var grossCash = gross, missCost = {}, pCogs = 0, pvCogs = 0;
+  if(isAdmin){
+    pInv.forEach(function(i){ pCogs += _invCogs(i, missCost); });
+    invs.forEach(function(i){ if(inP(i.invDate)) pvCogs += _invCogs(i); });
+    gross = pSales - pCogs; net = gross - pExp; margin = pSales > 0 ? net*100/pSales : 0;
+    pvGross = pvSales - pvCogs; pvNet = pvGross - pvExp;
+  }
+  var missNames = Object.keys(missCost).map(function(k){ return missCost[k]; });
   var cd = {grand:0, invCount:0, groups:[]};
   try{ cd = _tgBuildCustomerDues(); }catch(e){ cd.grand = invs.filter(function(i){ return i.payStatus === 'Pending' || i.payStatus === 'Partial'; }).reduce(function(s, i){ return s + ((i.total||0)-(i.paidAmount||0)); }, 0); }
   var supOut = 0, supSet = {};
@@ -11939,8 +11985,13 @@ function renderDashPro(){
   if(el) el.innerHTML = isAdmin ?
     dpCard('orange', '🛒', 'Total Purchase', fmt(pPur), 'Is period ki kharid<br>'+dpDelta(pPur, pvPur, true), 'purchaselist') +
     dpCard('purple', '💸', 'Expenses', fmt(pExp), 'Is period ka kharcha<br>'+dpDelta(pExp, pvExp, true), 'expenselist') +
-    dpCard(gross >= 0 ? 'blue' : 'red', '📊', 'Gross Profit', dpMoney(gross), 'Sales − Purchase<br>'+dpDelta(gross, pvGross), 'pnl') +
-    dpCard(net >= 0 ? 'green' : 'red', net >= 0 ? '📈' : '📉', 'Net Profit', dpMoney(net), 'margin '+margin.toFixed(1)+'%<br>'+dpDelta(net, pvNet), 'pnl') : '';
+    dpCard(gross >= 0 ? 'blue' : 'red', '📊', 'Gross Profit', dpMoney(gross), 'Sales − Maal ki lagat ('+dpShort(pCogs)+')<br>'+dpDelta(gross, pvGross), 'pnl') +
+    dpCard(net >= 0 ? 'green' : 'red', net >= 0 ? '📈' : '📉', 'Net Profit', dpMoney(net), 'Gross − Expenses · margin '+margin.toFixed(1)+'%<br>'+dpDelta(net, pvNet), 'pnl') : '';
+
+  var pnEl = document.getElementById('dash-profnote');
+  if(pnEl) pnEl.innerHTML = !isAdmin ? '' :
+    (missNames.length ? '<div class="dp-warn" data-nav="inventory">⚠️ '+missNames.length+' item ka cost stock me nahi hai — profit asli se zyada dikh sakta hai<small>'+missNames.slice(0, 3).map(function(x){ return escH(x); }).join(', ')+(missNames.length > 3 ? ' ... +'+(missNames.length-3) : '')+' · cost bharne ke liye double-tap</small></div>' : '')
+    + '<div class="dp-note">ℹ️ Gross/Net ab <b>maal ki lagat</b> se hai (jitna maal bika utni hi lagat). Purani tarah (Sales − Purchase) = <b>'+dpMoney(grossCash)+'</b> — P&L page abhi yahi dikhata hai.</div>';
   el = document.getElementById('dash-snap');
   if(el) el.innerHTML =
     dpCard('gold', '🧾', "Today's Sales", fmt(todaySales), tInv.length+' invoices aaj', 'history') +
@@ -11953,13 +12004,13 @@ function renderDashPro(){
 
   // ---- trend data ----
   var B = dpBuckets(R.from, R.to), labels = B.map(function(b){ return b.label; });
-  var sS = B.map(function(){ return 0; }), pS = sS.slice(), eS = sS.slice();
+  var sS = B.map(function(){ return 0; }), pS = sS.slice(), eS = sS.slice(), cS = sS.slice();
   var bi = function(d){ d = String(d||'').slice(0,10); for(var k = 0; k < B.length; k++) if(d >= B[k].from && d <= B[k].to) return k; return -1; };
-  invs.forEach(function(i){ var k = bi(i.invDate); if(k >= 0) sS[k] += (i.total||0); });
+  invs.forEach(function(i){ var k = bi(i.invDate); if(k >= 0){ sS[k] += (i.total||0); if(isAdmin) cS[k] += _invCogs(i); } });
   recs.forEach(function(r){ if((r.discountAmt||0) > 0){ var k = bi(r.date); if(k >= 0) sS[k] -= r.discountAmt; } });
   purs.forEach(function(p){ var k = bi(p.date); if(k >= 0) pS[k] += (p.totalCost||0); });
   exps.forEach(function(e){ var k = bi(e.date); if(k >= 0) eS[k] += (e.amount||0); });
-  var gS = sS.map(function(v, k){ return v - pS[k]; }), nS = gS.map(function(v, k){ return v - eS[k]; });
+  var gS = sS.map(function(v, k){ return v - (isAdmin ? cS[k] : pS[k]); }), nS = gS.map(function(v, k){ return v - eS[k]; });
   var trendNote = (R.type === 'today') ? 'Last 7 din' : (B[0].from === B[0].to ? 'din-wise' : (isNaN(B[0].label.charAt(0)) ? 'month-wise' : 'week-wise'));
 
   // ---- payment collection donut (period) ----
@@ -11999,7 +12050,7 @@ function renderDashPro(){
       var nm = String(it.name||'').trim(); if(!nm) return;
       var q = parseFloat(it.qty)||0, k = nm.toLowerCase();
       var amt = (it.amount != null ? parseFloat(it.amount) : q*(parseFloat(it.origPrice || it.price)||0)) || 0;
-      var o = pm[k] || (pm[k] = {name:nm, qty:0, amt:0}); o.qty += q; o.amt += amt;
+      var o = pm[k] || (pm[k] = {name:nm, qty:0, amt:0, rev:0, cost:0}); o.qty += q; o.amt += amt; o.rev += q*(parseFloat(it.price)||0); o.cost += q*_itemCost(it);
     });
   });
   var topP = Object.keys(pm).map(function(k){ return pm[k]; }).sort(function(a, b){ return (b.qty - a.qty) || (b.amt - a.amt); }).slice(0, 5);
@@ -12011,7 +12062,8 @@ function renderDashPro(){
   var topC = Object.keys(cmap).map(function(k){ return cmap[k]; }).sort(function(a, b){ return b.amt - a.amt; }).slice(0, 5);
   el = document.getElementById('dash-top');
   if(el) el.innerHTML =
-    dpChartCard('🏆', 'Top Selling Products', dpHBars(topP.map(function(x){ return {label:x.name, value:x.qty, right:x.qty+' pcs', sub:'Sales '+fmt(x.amt)}; }), '#2e7d5e', 'Is period me koi sale nahi'), 'salesreport') +
+    dpChartCard('🏆', 'Top Selling Products', dpHBars(topP.map(function(x){ return {label:x.name, value:x.qty, right:x.qty+' pcs', sub:'Sales '+fmt(x.amt)+(isAdmin ? ' · Profit '+fmt(x.rev - x.cost) : '')}; }), '#2e7d5e', 'Is period me koi sale nahi'), 'salesreport') +
+    (isAdmin ? dpChartCard('💎', 'Sabse zyada Profit (Items)', dpHBars(Object.keys(pm).map(function(k){ return pm[k]; }).map(function(x){ return {name:x.name, qty:x.qty, profit:x.rev - x.cost, margin:(x.rev > 0 ? (x.rev - x.cost)*100/x.rev : 0)}; }).sort(function(a, b){ return b.profit - a.profit; }).slice(0, 5).map(function(x){ return {label:x.name, value:Math.max(0, x.profit), right:fmt(x.profit), sub:'Margin '+x.margin.toFixed(0)+'% · '+x.qty+' pcs', color:(x.profit >= 0 ? '#1565c0' : '#c0392b')}; }), '#1565c0', 'Is period me koi sale nahi'), 'profitreport') : '') +
     dpChartCard('⭐', 'Best Customers', dpHBars(topC.map(function(x){ return {label:x.name, value:x.amt, right:fmt(x.amt), sub:x.n+' invoice'+(x.n > 1 ? 's' : '')}; }), '#d4a017', 'Is period me koi sale nahi'), 'acctledger');
 }
 
@@ -14947,6 +14999,7 @@ var EXPENSE_CATEGORIES = [
   'Shop Upgrade / Furniture',
   'Marketing & Promotion',
   'Transport / Freight',
+  'EMI / Debt',
   'Miscellaneous'
 ];
 
