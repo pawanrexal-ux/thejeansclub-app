@@ -21971,6 +21971,8 @@ function _odReset(){
   window._trAuto = window._trAuto || '';
   window._trRowLim = window._trRowLim || 30;
   window._trDayLim = window._trDayLim || 10;
+  window._trSort = window._trSort || 'last';
+  window._trPaidOpen = window._trPaidOpen || {};
 
   function trEnc(s){ return encodeURIComponent(String(s == null ? '' : s)).replace(/'/g, '%27'); }
   function trLinked(poId){
@@ -22126,6 +22128,7 @@ function _odReset(){
       + '<datalist id="tr-names">'+trNames().map(function(n){ return '<option value="'+escH(n)+'">'; }).join('')+'</datalist>'
       + (window._trQ ? '<button class="btn btn-outline" style="padding:9px 12px;" onclick="trPick(\'\')">&#10005;</button>' : '')+'</div>'
       + '<div style="margin-top:6px;display:flex;gap:6px;"><select onchange="trMonthSet(this.value)" style="flex:1;min-width:0;padding:9px;border:1px solid var(--bdr);'+FRC+'">'+mOpts+'</select><button class="btn btn-outline" style="padding:9px 12px;" onclick="trExcel()">&#128196; Excel</button></div>'
+      + (tn ? '<div style="display:flex;gap:6px;margin-top:8px;">'+[['last','&#128337; Latest'],['pend','&#128176; Baaki'],['az','A\u2013Z']].filter(function(x){ return adm || x[0] !== 'pend'; }).map(function(x){ var on = (window._trSort || 'last') === x[0]; return '<button class="btn '+(on ? 'btn-gold' : 'btn-outline')+'" style="flex:1;padding:7px 4px;font-size:10.5px;" onclick="trSortSet(\''+x[0]+'\')">'+x[1]+'</button>'; }).join('')+'</div>' : '')
       + '</div></div><div id="tr-list"></div>';
     trList();
   }
@@ -22147,59 +22150,89 @@ function _odReset(){
     el.innerHTML = window._trMode === 'd' ? trDaily(rows) : trByT(rows, q);
   }
   function trByT(rows, q){
-    var G = trGroup(rows), single = !!q && G.length === 1;
+    var G = trGroup(rows), single = !!q && G.length === 1, adm = isAdmin(), sort = window._trSort || 'last';
+    if(sort === 'pend' && adm) G.sort(function(a, b){ return b.pend - a.pend; });
+    else if(sort === 'az') G.sort(function(a, b){ return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; });
     window._trAuto = single ? G[0].key : '';
-    return G.map(function(g){
+    var pt = 0, pc = 0; G.forEach(function(g){ pt += g.pend; if(g.pend > 0) pc++; });
+    var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 4px 0;font-size:11.5px;color:var(--mu);">'
+      + '<span><b style="color:#1a237e;">'+G.length+'</b> transporter</span>'
+      + (adm ? '<span>'+(pt > 0 ? '<b style="color:#c62828;">'+fmt(pt)+'</b> baaki ('+pc+' ka)' : '<b style="color:#2e7d32;">Sab paid \u2713</b>')+'</span>' : '')+'</div>';
+    return h + G.map(function(g){
       var open = window._trOpen[g.key] !== undefined ? window._trOpen[g.key] : single;
       return trCard(g, open);
     }).join('');
   }
   function trCard(g, open){
-    var adm = isAdmin(), kEnc = trEnc(g.key);
-    var col = adm ? (g.pend > 0 ? '#c62828' : '#2e7d32') : '#1a237e';
-    var h = '<div class="card" style="margin-top:10px;border-left:4px solid '+col+';"><div class="card-body" style="'+FRC+'">'
-      + '<div onclick="trToggle(\''+kEnc+'\')" style="display:flex;justify-content:space-between;gap:8px;cursor:pointer;">'
-      + '<div style="min-width:0;"><div style="font-size:15px;font-weight:800;">&#128667; '+escH(g.name)+' <span style="font-size:10px;color:var(--mu);">'+(open ? '&#9650;' : '&#9660;')+'</span></div>'
-      + '<div style="font-size:11px;color:var(--mu);margin-top:2px;">'+g.n+' parcel'+(g.bora ? ' \u00b7 '+g.bora+' bora/peti' : '')+'<br>Last: '+dd(g.last)+(adm && g.bora > 0 && g.amt > 0 ? ' \u00b7 avg '+fmt(g.amt / g.bora)+'/bora' : '')+'</div></div>'
-      + (adm ? '<div style="text-align:right;"><div style="font-size:9px;letter-spacing:1px;color:var(--mu);">TOTAL FREIGHT</div><div style="font-size:18px;font-weight:800;">'+fmt(g.amt)+'</div>'
-          + (g.pend > 0 ? '<div style="font-size:11px;font-weight:700;color:#c62828;">'+fmt(g.pend)+' baaki'+(trAge(g.oldPend) >= 7 ? '<br>'+trAge(g.oldPend)+' din purana' : '')+'</div>' : (g.amt > 0 ? '<div style="font-size:11px;font-weight:700;color:#2e7d32;">sab paid</div>' : '')) + '</div>' : '')
-      + '</div>';
-    if(open){
-      var rs = g.rows.slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); }), lim = window._trRowLim;
-      h += '<div style="margin-top:10px;border-top:1px solid var(--bdr);padding-top:8px;">';
-      h += '<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--mu);margin-bottom:6px;"><span>Pehla: <b>'+dd(g.first)+'</b></span><span>\u00b7 Last: <b>'+dd(g.last)+'</b></span>'
-        + (adm ? '<span>\u00b7 Paid: <b style="color:#2e7d32;">'+fmt(g.paid)+'</b></span>' : '')+'</div>';
-      if(adm){
-        h += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">'
-          + (g.pendN ? '<button class="btn btn-gold" style="padding:7px 12px;" onclick="frSettle(\''+kEnc+'\')">&#128179; Settle / Pay</button>' : '')
-          + (g.pendN ? '<button class="btn btn-outline" style="padding:7px 10px;" onclick="trWA(\''+kEnc+'\')">&#128172; WhatsApp</button>' : '')
-          + '<button class="btn btn-outline" style="padding:7px 10px;" onclick="frOpenEntry(null,null,\''+kEnc+'\')">&#10133; Freight Entry</button></div>';
-      }
-      rs.slice(0, lim).forEach(function(r){ h += trRowHtml(r, false); });
-      if(rs.length > lim) h += '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="trMore()">Aur dikhao ('+(rs.length - lim)+')</button>';
-      h += '</div>';
-    }
+    var adm = isAdmin(), kEnc = trEnc(g.key), pending = adm && g.pend > 0, age = trAge(g.oldPend);
+    var col = !adm ? '#24614d' : (pending ? (age >= 7 ? '#c62828' : '#e65100') : '#2e7d32');
+    var init = escH(String(g.name).trim().charAt(0).toUpperCase());
+    var h = '<div class="card" style="margin-top:10px;overflow:hidden;"><div class="card-body" style="padding:0;'+FRC+'">'
+      + '<div onclick="trToggle(\''+kEnc+'\')" style="display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer;border-left:4px solid '+col+';">'
+      + '<div style="flex:0 0 40px;height:40px;border-radius:50%;background:'+col+';color:#fff;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;">'+init+'</div>'
+      + '<div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escH(g.name)+'</div>'
+      + '<div style="font-size:11px;color:var(--mu);margin-top:2px;">'+g.n+' parcel'+(g.bora ? ' \u00b7 '+g.bora+' bora/peti' : '')+' \u00b7 '+dd(g.last)+'</div></div>'
+      + '<div style="text-align:right;flex:0 0 auto;">'
+      + (adm ? (pending ? '<div style="font-size:16px;font-weight:800;color:'+col+';">'+fmt(g.pend)+'</div><div style="font-size:9.5px;letter-spacing:.5px;color:'+col+';">BAAKI'+(age >= 7 ? ' \u00b7 '+age+' DIN' : '')+'</div>'
+                         : '<div style="font-size:12px;font-weight:800;color:#2e7d32;">\u2713 Sab paid</div><div style="font-size:10.5px;color:var(--mu);">'+(g.amt > 0 ? fmt(g.amt) : 'freight nahi')+'</div>') : '')
+      + '<div style="font-size:10px;color:var(--mu);margin-top:2px;">'+(open ? '&#9650;' : '&#9660;')+'</div></div></div>';
+    if(open) h += trDetail(g, kEnc, adm);
     return h + '</div></div>';
+  }
+  function trStat(l, v, c){ return '<div style="flex:1;min-width:0;background:#f5f7f4;border-radius:10px;padding:7px 4px;text-align:center;"><div style="font-size:8.5px;letter-spacing:.8px;color:var(--mu);">'+l+'</div><div style="font-size:13.5px;font-weight:800;color:'+(c || '#1a237e')+';white-space:nowrap;">'+v+'</div></div>'; }
+  function trDetail(g, kEnc, adm){
+    var h = '<div style="padding:0 12px 12px;border-top:1px solid var(--bdr);">';
+    h += '<div style="display:flex;gap:6px;margin-top:10px;">'
+      + (adm ? trStat('TOTAL', fmt(g.amt)) + trStat('PAID', fmt(g.paid), '#2e7d32') + trStat('AVG/BORA', g.bora > 0 && g.amt > 0 ? fmt(g.amt / g.bora) : '\u2014', '#6a1b9a')
+             : trStat('PARCEL', g.n) + trStat('BORA/PETI', g.bora || '\u2014', '#2e7d32') + trStat('PEHLA', dd(g.first), '#6a1b9a'))
+      + '</div>';
+    if(adm){
+      h += '<div style="display:flex;gap:6px;margin-top:8px;">'
+        + (g.pendN ? '<button class="btn btn-gold" style="flex:1.3;padding:9px 4px;font-size:11px;" onclick="frSettle(\''+kEnc+'\')">&#128179; SETTLE</button>'
+                     + '<button class="btn btn-outline" style="flex:1;padding:9px 4px;font-size:11px;" onclick="trWA(\''+kEnc+'\')">&#128172; WHATSAPP</button>' : '')
+        + '<button class="btn btn-outline" style="flex:1;padding:9px 4px;font-size:11px;" onclick="frOpenEntry(null,null,\''+kEnc+'\')">&#10133; FREIGHT</button></div>';
+    }
+    var byDate = function(a, b){ return String(b.date).localeCompare(String(a.date)); };
+    var pend = [], nofr = [], paid = [];
+    g.rows.forEach(function(r){ if(!adm) pend.push(r); else if(!r.e) nofr.push(r); else if(r.paid) paid.push(r); else pend.push(r); });
+    pend.sort(byDate); nofr.sort(byDate); paid.sort(byDate);
+    var sec = function(title, col, arr, extra){
+      if(!arr.length) return '';
+      var out = '<div style="margin-top:12px;"><div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:1px;font-weight:700;color:'+col+';margin-bottom:4px;"><span>'+title+' ('+arr.length+')</span><span>'+(extra || '')+'</span></div>', last = '';
+      arr.forEach(function(r){
+        if(r.date !== last){ last = r.date; out += '<div style="font-size:10.5px;font-weight:700;color:var(--mu);margin:8px 0 3px;">&#128197; '+dd(r.date)+' \u00b7 '+dayName(r.date).slice(0, 3)+'</div>'; }
+        out += trRowHtml(r, false);
+      });
+      return out + '</div>';
+    };
+    h += sec(adm ? '&#9203; BAAKI' : '&#128230; PARCELS', '#c62828', pend.slice(0, window._trRowLim), adm ? fmt(trSum(pend)) : '');
+    if(pend.length > window._trRowLim) h += '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="trMore()">Aur dikhao ('+(pend.length - window._trRowLim)+')</button>';
+    h += sec('&#128683; FREIGHT BHARNA BAAKI', '#757575', nofr, '');
+    if(paid.length){
+      var po = !!(window._trPaidOpen || {})[g.key];
+      h += '<div style="margin-top:12px;"><button class="btn btn-outline btn-full" style="padding:9px;font-size:11px;" onclick="trPaidToggle(\''+kEnc+'\')">&#9989; PAID PARCELS ('+paid.length+') \u00b7 '+fmt(trSum(paid))+' '+(po ? '&#9650;' : '&#9660;')+'</button></div>';
+      if(po) h += sec('&#9989; PAID', '#2e7d32', paid.slice(0, window._trRowLim), '');
+    }
+    return h + '</div>';
   }
   function trRowHtml(r, daily){
     var adm = isAdmin();
-    var l1 = daily ? '<a href="javascript:void(0)" onclick="trPick(\''+trEnc(r.name)+'\')" style="color:#1a237e;font-weight:800;">&#128667; '+escH(r.name)+'</a>'
-                   : '<b>'+dd(r.date)+'</b> <span style="color:var(--mu);">'+dayName(r.date).slice(0, 3)+'</span>';
-    l1 += (r.supplier ? ' \u00b7 '+escH(r.supplier) : '')+(r.city ? ' \u00b7 '+escH(r.city) : '');
-    var l2 = [r.bora, r.items, r.lr ? 'LR '+r.lr : ''].filter(Boolean).map(function(x){ return escH(String(x)); }).join(' \u00b7 ');
+    var showCity = r.city && String(r.supplier).toLowerCase().indexOf(String(r.city).toLowerCase()) < 0;
+    var l1 = daily ? '<a href="javascript:void(0)" onclick="trPick(\''+trEnc(r.name)+'\')" style="color:#1a237e;font-weight:800;">&#128667; '+escH(r.name)+'</a>' : '<b>'+escH(r.supplier || '\u2014')+'</b>';
+    var l1b = daily ? '<div style="font-size:12px;margin-top:1px;">'+escH(r.supplier || '')+(showCity ? ' <span style="color:var(--mu);">\u00b7 '+escH(r.city)+'</span>' : '')+'</div>'
+                    : (showCity ? '<span style="font-size:10.5px;color:var(--mu);"> \u00b7 '+escH(r.city)+'</span>' : '');
+    var pill = r.bora ? '<span style="display:inline-block;background:#e8f1ec;color:#24614d;font-weight:700;font-size:10.5px;padding:1px 7px;border-radius:8px;margin-right:5px;">'+escH(r.bora)+'</span>' : '';
+    var l2 = pill + '<span style="color:var(--mu);">'+escH([r.items, r.lr ? 'LR '+r.lr : ''].filter(Boolean).join(' \u00b7 '))+'</span>';
     var right = '';
     if(adm){
       var act = '';
-      if(r.po && (!r.e || (r.e.src === 'parcel' && !r.paid))) act = '<a href="javascript:void(0)" onclick="otOpenNew('+r.po.id+')" style="color:#1565c0;">&#9999;&#65039;'+(r.e ? '' : ' + Freight')+'</a>';
-      else if(r.e && !r.paid) act = '<a href="javascript:void(0)" onclick="frOpenEntry(null,'+r.e.id+')" style="color:#1565c0;">&#9999;&#65039;</a>';
-      right = '<div style="text-align:right;white-space:nowrap;"><div style="font-size:13px;font-weight:800;">'+(r.e ? fmt(r.amount) : '\u2014')+'</div>'
-        + (r.e ? (r.paid ? '<div style="font-size:9px;font-weight:700;color:#fff;background:#2e7d32;padding:2px 7px;border-radius:8px;display:inline-block;">PAID '+escH(r.paid.no || '')+'</div>'
-                         : '<div style="font-size:9px;font-weight:700;color:#fff;background:#c62828;padding:2px 7px;border-radius:8px;display:inline-block;">PENDING</div>')
-                 : '<div style="font-size:9px;font-weight:700;color:#555;background:#eee;padding:2px 7px;border-radius:8px;display:inline-block;">FREIGHT NAHI</div>')
-        + (act ? '<div style="margin-top:3px;font-size:11px;">'+act+'</div>' : '')+'</div>';
+      if(r.po && (!r.e || (r.e.src === 'parcel' && !r.paid))) act = '<a href="javascript:void(0)" onclick="otOpenNew('+r.po.id+')" style="color:#1565c0;font-size:11px;">&#9999;&#65039;'+(r.e ? '' : ' Freight bharo')+'</a>';
+      else if(r.e && !r.paid) act = '<a href="javascript:void(0)" onclick="frOpenEntry(null,'+r.e.id+')" style="color:#1565c0;font-size:11px;">&#9999;&#65039;</a>';
+      var st = r.e ? (r.paid ? '<span style="font-size:9px;font-weight:700;color:#2e7d32;">&#10003; PAID '+escH(r.paid.no || '')+'</span>' : '<span style="font-size:9px;font-weight:700;color:#c62828;">&#9679; PENDING</span>') : '';
+      right = '<div style="text-align:right;white-space:nowrap;flex:0 0 auto;"><div style="font-size:14px;font-weight:800;">'+(r.e ? fmt(r.amount) : '\u2014')+'</div>'+st+(act ? '<div style="margin-top:2px;">'+act+'</div>' : '')+'</div>';
     }
-    return '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px dashed var(--bdr);"><div style="min-width:0;"><div style="font-size:12px;">'+l1+'</div>'
-      + (l2 ? '<div style="font-size:11px;color:var(--mu);">'+l2+'</div>' : '')+'</div>'+right+'</div>';
+    return '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:5px;background:#fafbf9;border:1px solid var(--bdr);border-radius:10px;">'
+      + '<div style="min-width:0;flex:1;"><div style="font-size:12.5px;">'+l1+l1b+'</div><div style="font-size:11px;margin-top:3px;line-height:1.5;">'+l2+'</div></div>'+right+'</div>';
   }
   function trDaily(rows){
     var adm = isAdmin(), D = {}, h = '';
@@ -22231,7 +22264,7 @@ function _odReset(){
   window.trMonthSet = function(v){ window._trMonth = v || ''; window._trOpen = {}; trList(); };
   window.trToggle = function(enc){
     var key = decodeURIComponent(enc), cur = window._trOpen[key] !== undefined ? window._trOpen[key] : (window._trAuto === key);
-    window._trOpen[key] = !cur; trList();
+    var nx = {}; if(!cur) nx[key] = true; else nx[key] = false; window._trOpen = nx; trList();
   };
   window.trWA = function(enc){
     if(!isAdmin()) return;
@@ -22255,6 +22288,8 @@ function _odReset(){
     var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), 'Transporter');
     XLSX.writeFile(wb, 'Transporter_'+today()+'.xlsx'); showToast('Excel download ho gaya');
   };
+  window.trPaidToggle = function(enc){ var k = decodeURIComponent(enc); window._trPaidOpen[k] = !window._trPaidOpen[k]; trList(); };
+  window.trSortSet = function(v){ window._trSort = v; trRender(); };
   window.trMore = function(){ window._trRowLim += 30; trList(); };
   window.trMoreDays = function(){ window._trDayLim += 10; trList(); };
 
