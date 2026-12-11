@@ -2368,10 +2368,15 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
           <button class="btn btn-outline" id="ot-tab-daily" onclick="otTab('daily')" style="flex:1 1 45%;padding:10px 4px;font-size:12px;">&#128197; Aaj ka Maal</button>
           <button class="btn btn-outline" id="ot-tab-orders" onclick="otTab('orders')" style="flex:1 1 45%;padding:10px 4px;font-size:12px;">&#128203; Orders</button>
           <button class="btn btn-outline" id="ot-tab-history" onclick="otTab('history')" style="flex:1 1 45%;padding:10px 4px;font-size:12px;">&#128193; History</button>
+          <button class="btn btn-outline" id="ot-tab-freight" onclick="otTab('freight')" style="flex:1 1 100%;padding:10px 4px;font-size:12px;display:none;">&#128668; Freight / Transporter</button>
         </div>
 
         <div id="ot-view-history" style="display:none;">
           <div id="ot-hist-body"></div>
+        </div>
+
+        <div id="ot-view-freight" style="display:none;">
+          <div id="ot-fr-body"></div>
         </div>
 
         <div id="ot-view-coming">
@@ -3699,6 +3704,7 @@ var purchases=[];
 var supplierPayments=[];
 var purchaseOrders=[];   // Order Tracking: diye gaye orders
 var poReceipts=[];       // Order Tracking: har baar aaya hua maal (alag records = conflict nahi)
+var freightRecs=[];      // Transporter freight: kind:'fe' = bora/parcel ka freight charge, kind:'fp' = transporter ko settlement payment
 var AUTH={user:'thejeans',pass:'alpha@123'};
 var SETTINGS={biz:'The Jeans House',ph:'',addr:'',gst:'',ig:'thejeansclubb',fb:'The Jeans Club',web:'www.thejeansclubb.com'};
 // Purana saved business name ("The Jeans Club") ek baar naye naam par le aao (Settings me jo naam khud likha ho use nahi chhedta)
@@ -3960,7 +3966,7 @@ function getSyncPath(){
 // baad wale changes fetch karta hai (chhota download) aur unhe local data mein merge kar
 // deta hai. Poora dataset sirf EK BAAR download hota hai — jab tak device par local
 // data bilkul na ho (pehli baar login) — uske baad hamesha delta hi chalta hai.
-var DELTA_TYPES = ['invoices','returns','purchases','supplierPayments','pendingPayments','expenses','stockMovLog','stock','loginLog','purchaseOrders','poReceipts'];   // heldInvoices ab alag /held node se sync hote hain (pullHeldNode/pushStaffHeldDelta)
+var DELTA_TYPES = ['invoices','returns','purchases','supplierPayments','pendingPayments','expenses','stockMovLog','stock','loginLog','purchaseOrders','poReceipts','freightRecs'];   // heldInvoices ab alag /held node se sync hote hain (pullHeldNode/pushStaffHeldDelta)
 // Har device ki apni permanent pehchaan. Delta change-log mein har entry par `by` likha jaata hai taaki
 // device apni hi bheji hui entries ko dobara apply na kare (stale overwrite se bachne ke liye).
 var DEVICE_ID = (function(){
@@ -4103,7 +4109,7 @@ async function pushCloud(){
   // Agar in-memory array khali hai lekin local DB (IDB cache) mein data hai,
   // to memory purani/unloaded hai — usse Firebase par 'delete' mat bhejo.
   // (LS har save par update hota hai, isliye asli delete par dono khali honge.)
-  ['purchases','supplierPayments','pendingPayments','expenses','returns','heldInvoices','purchaseOrders','poReceipts'].forEach(function(k){
+  ['purchases','supplierPayments','pendingPayments','expenses','returns','heldInvoices','purchaseOrders','poReceipts','freightRecs'].forEach(function(k){
     try{
       var memArr = _getDeltaArrayRef(k);
       var lsArr = LS.get(k);
@@ -4117,6 +4123,7 @@ async function pushCloud(){
         else if(k==='heldInvoices') heldInvoices = lsArr;
         else if(k==='purchaseOrders') purchaseOrders = lsArr;
         else if(k==='poReceipts') poReceipts = lsArr;
+        else if(k==='freightRecs') freightRecs = lsArr;
       }
     }catch(e){}
   });
@@ -4136,6 +4143,7 @@ async function pushCloud(){
     supplierPayments: supplierPayments,  // supplier payments sync
     purchaseOrders: purchaseOrders,      // order tracking
     poReceipts: poReceipts,              // order tracking: aaya hua maal
+    freightRecs: freightRecs,            // transporter freight
     pendingPayments: pendingPayments,
     expenses: expenses,
     returns: returns,
@@ -4311,6 +4319,7 @@ function applyPulledData(d){
   if(Array.isArray(d.supplierPayments)){ supplierPayments = d.supplierPayments; LS.setL('supplierPayments', supplierPayments); }
   if(Array.isArray(d.purchaseOrders)){ purchaseOrders = d.purchaseOrders; LS.setL('purchaseOrders', purchaseOrders); }
   if(Array.isArray(d.poReceipts)){ poReceipts = d.poReceipts; LS.setL('poReceipts', poReceipts); }
+  if(Array.isArray(d.freightRecs)){ freightRecs = d.freightRecs; LS.setL('freightRecs', freightRecs); }
   if(Array.isArray(d.heldInvoices)){
     var _hIds = {}; d.heldInvoices.forEach(function(h){ if(h && !h.id) h.id = h.heldId; _hIds[String(h.id)] = true; });
     var _localOnlyH = (heldInvoices||[]).filter(function(h){ return h && !_hIds[String(h.id || h.heldId)]; });
@@ -4433,6 +4442,7 @@ function _getDeltaArrayRef(type){
     case 'supplierPayments': return supplierPayments;
     case 'purchaseOrders': return purchaseOrders;
     case 'poReceipts': return poReceipts;
+    case 'freightRecs': return freightRecs;
     case 'pendingPayments': return pendingPayments;
     case 'expenses': return expenses;
     case 'stockMovLog': return stockMovLog;
@@ -4506,7 +4516,7 @@ function applyDeltaItems(items){
     if(currentPage === 'purchaselist') renderPurchases();
     if(currentPage === 'purchases') renderPurchaseDashboard();
   }
-  if((touched.purchaseOrders || touched.poReceipts)){ try{ if(currentPage === 'ordertrack') renderOrderTrack(); otUpdateBadge(); }catch(e){} }
+  if((touched.purchaseOrders || touched.poReceipts || touched.freightRecs)){ try{ if(currentPage === 'ordertrack') renderOrderTrack(); otUpdateBadge(); }catch(e){} }
   if(touched.supplierPayments && currentPage === 'supplierpay') renderSupplierPayPage();
   if((touched.supplierPayments || touched.purchases) && currentPage === 'supplierpending') renderSupplierPendingPage();
   if((touched.supplierPayments || touched.purchases) && currentPage === 'supplierhistory') renderSupplierHistoryPage();
@@ -4759,6 +4769,7 @@ function exportDataBackup(){
     supplierPayments: supplierPayments,
     purchaseOrders: purchaseOrders,
     poReceipts: poReceipts,
+    freightRecs: freightRecs,
     exportedAt: new Date().toISOString(),
     version: '4.1',
     stats: {
@@ -4813,6 +4824,7 @@ function importDataBackup(){
         if(data.supplierPayments){ supplierPayments = data.supplierPayments; LS.setL('supplierPayments', supplierPayments); }
         if(data.purchaseOrders){ purchaseOrders = data.purchaseOrders; LS.setL('purchaseOrders', purchaseOrders); }
         if(data.poReceipts){ poReceipts = data.poReceipts; LS.setL('poReceipts', poReceipts); }
+        if(data.freightRecs){ freightRecs = data.freightRecs; LS.setL('freightRecs', freightRecs); }
         if(data.purchases)      { purchases = data.purchases;           LS.setL('purchases', purchases); }
         if(data.expenses)       { expenses = data.expenses;             LS.setL('expenses', expenses); }
 
@@ -5983,6 +5995,7 @@ function buildBackupBlob(){
     supplierPayments: supplierPayments,
     purchaseOrders: purchaseOrders,
     poReceipts: poReceipts,
+    freightRecs: freightRecs,
     exportedAt: new Date().toISOString(),
     version: '4.1',
     stats: {
@@ -6681,6 +6694,7 @@ function checkLogin(){
   supplierPayments = LS.get('supplierPayments') || []; // FIX: boot par load nahi hota tha -> push par sab delete ho jaate the
   purchaseOrders = LS.get('purchaseOrders') || [];
   poReceipts = LS.get('poReceipts') || [];
+  freightRecs = LS.get('freightRecs') || [];
   pendingPayments = LS.get('pendingPayments') || [];
   expenses = LS.get('expenses') || [];
   // Load edit audit log
@@ -12006,6 +12020,7 @@ function renderDashPro(){
     var al = [];
     if(lowCnt > 0) al.push(['⚠️', lowCnt+' item low stock', 'lowlist', 'red']);
     if(cd.grand > 0) al.push(['⏳', fmt(cd.grand)+' udhaar baaki ('+cd.groups.length+')', 'pending', 'orange']);
+    if(isAdmin && window.otFreightDue){ var _fd = window.otFreightDue(); if(_fd.n > 0) al.push(['🚚', fmt(_fd.t)+' freight baaki ('+_fd.n+' parcel)', 'ordertrack:freight', 'orange']); }
     if(isAdmin && supOut > 0) al.push(['🏭', fmt(supOut)+' suppliers ko dena', 'supplierpending', 'blue']);
     if(isAdmin && dead.items > 0) al.push(['💤', dead.items+' dead stock items', 'deadstock', 'purple']);
     alEl.innerHTML = al.length
@@ -12114,6 +12129,7 @@ function renderDashPro(){
 
 // ===== DASHBOARD: kisi bhi box par double-tap / double-click => uska detail page =====
 function dashGo(page){
+  var _pp = String(page).split(':'); page = _pp[0]; if(_pp[1]) window._otTabName = _pp[1];
   var ni = null;
   try{ ni = document.querySelector('.nav-item[onclick*="navTo(\'' + page + '\'"]'); }catch(e){}
   try{ if(navigator.vibrate) navigator.vibrate(12); }catch(e){}
@@ -21347,19 +21363,20 @@ function _odReset(){
     dEl.value = window._otDate;
     ['ot-new-btn-coming','ot-new-btn-orders'].forEach(function(id){ var b = document.getElementById(id); if(b) b.style.display = (id==='ot-new-btn-coming') ? 'none' : (canCreate() ? '' : 'none'); });
     var ob = document.getElementById('ot-tab-orders'); if(ob) ob.style.display = isAdmin() ? '' : 'none';
+    var fb = document.getElementById('ot-tab-freight'); if(fb) fb.style.display = isAdmin() ? '' : 'none';
     otTab(window._otTabName, true);
   };
   window.otTab = function(name, noScroll){
-    if(name==='orders' && !isAdmin()) name = 'coming';
+    if((name==='orders' || name==='freight') && !isAdmin()) name = 'coming';
     window._otTabName = name;
-    var T = ['coming','daily','orders','history'];
+    var T = ['coming','daily','orders','history','freight'];
     for(var k=0;k<T.length;k++){ if(!document.getElementById('ot-view-'+T[k])) return; }
     T.forEach(function(t){
       document.getElementById('ot-view-'+t).style.display = name===t ? '' : 'none';
       document.getElementById('ot-tab-'+t).className = 'btn ' + (name===t ? 'btn-gold' : 'btn-outline');
     });
     renderBanner();
-    if(name==='coming') renderComing(); else if(name==='daily') renderDaily(); else if(name==='history') renderHistory(); else otRenderList();
+    if(name==='coming') renderComing(); else if(name==='daily') renderDaily(); else if(name==='history') renderHistory(); else if(name==='freight') frRender(); else otRenderList();
     otUpdateBadge();
   };
   window.otSetDate = function(v){ window._otDate = v || today(); renderDaily(); };
@@ -21623,11 +21640,12 @@ function _odReset(){
       + holdChip(i) + (i.hasDmg ? '<div style="margin-top:4px;"><span style="font-size:10px;font-weight:700;color:#fff;background:#c62828;padding:2px 8px;">\u26a0\ufe0f KHARAB MAAL AAYA</span></div>' : '')
       + metaLine(po) + delayNote(po) + '<div style="font-size:11px;color:var(--mu);margin-top:2px;">Order: '+dd(po.date)+' \u00b7 Aane ki date: '+dd(po.expected||po.date)+(i.overdue?' <b style="color:#c62828;">(LATE)</b>':'')+(po.notes?' \u00b7 '+escH(po.notes):'')+'</div>';
     i.lines.forEach(function(x){ h += itemBox(x); });
+    h += frLine(po);
     if(po.closed) h += '<div style="margin-top:8px;font-size:11px;color:#555;background:#f5f5f5;padding:5px 8px;">Band kiya'+(po.closeNote?': '+escH(po.closeNote):'')+'</div>';
     h += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">'
       + (!po.closed ? '<button class="btn btn-gold" style="padding:7px 12px;" onclick="otReceive('+po.id+')">\ud83d\udce5 Maal Aaya</button>' : '')
       + '<button class="btn btn-outline" style="padding:7px 12px;" onclick="otToggleHist('+po.id+')">\ud83d\udcdc History ('+R.length+')</button>'
-      + (isAdmin() ? '<button class="btn btn-outline" style="padding:7px 10px;" onclick="otOpenNew('+po.id+')">\u270f\ufe0f</button>'
+      + (isAdmin() ? frBtn(po) + '<button class="btn btn-outline" style="padding:7px 10px;" onclick="otOpenNew('+po.id+')">\u270f\ufe0f</button>'
         + (!po.closed ? (i.open ? '<button class="btn btn-outline" style="padding:7px 10px;" onclick="otClose('+po.id+')">\ud83d\udeab Short Band</button>' : '') : '<button class="btn btn-outline" style="padding:7px 10px;" onclick="otReopen('+po.id+')">\u21a9 Dobara Kholo</button>')
         + '<button class="btn btn-outline" style="padding:7px 10px;" onclick="otDelPO('+po.id+')">\ud83d\uddd1</button>' : '')
       + '</div>';
@@ -21643,6 +21661,298 @@ function _odReset(){
     return h + '</div>';
   }
   window.otToggleHist = function(id){ window._otHist[id] = !window._otHist[id]; otRenderList(); };
+
+  // ================= FREIGHT / TRANSPORTER — bora/parcel wise =================
+  // Har bora/parcel ka freight alag "entry" hoti hai. Transporter jab 3-7 din me aata hai to uski saari PENDING entries
+  // ek saath chun kar settle hoti hain. Entry paid hai ya nahi — ye settlement record se nikalta hai (alag flag nahi),
+  // isliye settlement delete karte hi entries wapas PENDING ho jaati hain. Settlement par Expense (Transport / Freight)
+  // bhi banta hai, to profit aur UPI/Bank ledger sahi rehte hain.
+  function frecs(){ if(!Array.isArray(freightRecs)) freightRecs = []; return freightRecs; }
+  function frSave(){ LS.sync('freightRecs', frecs()); }
+  function tKey(n){ return String(n||'').trim().toLowerCase().replace(/\s+/g,' '); }
+  function r2(n){ return Math.round((Number(n)||0)*100)/100; }
+  function frEntries(){ return frecs().filter(function(r){ return r && r.kind === 'fe'; }); }
+  function frPays(){ return frecs().filter(function(r){ return r && r.kind === 'fp'; }); }
+  function frPaidMap(){ var m = {}; frPays().forEach(function(p){ (p.entryIds||[]).forEach(function(id){ m[String(id)] = p; }); }); return m; }
+  function frSum(e){ return (e.lines||[]).filter(function(l){ return num(l.qty) > 0; }).map(function(l){ return l.qty+' '+l.unit; }).join(' + ') || '—'; }
+  function frGroups(){
+    var pm = frPaidMap(), g = {};
+    var mk = function(k, name){ return g[k] || (g[k] = {key:k, name:name, ent:[], pend:0, pendN:0, oldest:'', pays:[]}); };
+    frEntries().forEach(function(e){
+      var k = tKey(e.transporter); if(!k) return;
+      var o = mk(k, e.transporter), pd = pm[String(e.id)] || null;
+      o.ent.push({e:e, p:pd});
+      if(!pd){ o.pend += num(e.amount); o.pendN++; if(!o.oldest || String(e.date) < o.oldest) o.oldest = String(e.date); }
+    });
+    frPays().forEach(function(p){ var k = tKey(p.transporter); if(k) mk(k, p.transporter).pays.push(p); });
+    return Object.keys(g).map(function(k){ return g[k]; }).sort(function(a, b){
+      if((b.pend > 0) !== (a.pend > 0)) return b.pend > 0 ? 1 : -1;
+      return (a.oldest || '9999') < (b.oldest || '9999') ? -1 : 1;
+    });
+  }
+  window.otFreightDue = function(){ var t = 0, n = 0; frGroups().forEach(function(g){ t += g.pend; n += g.pendN; }); return {t:r2(t), n:n}; };
+  function frForPO(poId){
+    var pm = frPaidMap(), t = 0, pend = 0, n = 0;
+    frEntries().forEach(function(e){ if(e.poId !== undefined && e.poId !== null && e.poId !== '' && String(e.poId) === String(poId)){ n++; t += num(e.amount); if(!pm[String(e.id)]) pend += num(e.amount); } });
+    return {n:n, t:r2(t), pend:r2(pend)};
+  }
+  function frLine(po){
+    if(!isAdmin()) return '';
+    var F = frForPO(po.id); if(!F.n) return '';
+    return '<div style="margin-top:8px;padding:7px 10px;border:1px solid #f5d2ad;background:#fff7ee;border-radius:10px;font-size:11px;font-family:Arial,sans-serif;">\ud83d\ude9a Freight: <b>'+fmt(F.t)+'</b> ('+F.n+' entry)'
+      + (F.pend > 0.5 ? ' \u00b7 <span style="color:#c62828;font-weight:700;">'+fmt(F.pend)+' baaki</span>' : ' \u00b7 <span style="color:#2e7d32;font-weight:700;">paid</span>')+'</div>';
+  }
+  function frBtn(po){
+    return '<button class="btn btn-outline" style="padding:7px 10px;" onclick="frOpenEntry('+po.id+')">\ud83d\ude9a Freight</button>';
+  }
+  window._frOpen = window._frOpen || {};
+  function frAfter(){ try{ if(window._otTabName === 'freight') frRender(); else if(window._otTabName === 'orders') otRenderList(); }catch(e){} }
+  var FRC = 'font-family:Arial,sans-serif;';
+
+  function frRender(){
+    var el = document.getElementById('ot-fr-body'); if(!el) return;
+    if(!isAdmin()){ el.innerHTML = ''; return; }
+    var G = frGroups(), T = 0, N = 0, TN = 0;
+    G.forEach(function(g){ T += g.pend; N += g.pendN; if(g.pend > 0) TN++; });
+    var h = '<div class="card"><div class="card-body" style="'+FRC+'">'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px;"><div><div style="font-size:10px;letter-spacing:1.5px;color:var(--mu);">TOTAL FREIGHT BAAKI</div><div style="font-size:26px;font-weight:800;color:'+(T > 0 ? '#c62828' : '#2e7d32')+';">'+fmt(T)+'</div>'
+      + '<div style="font-size:11px;color:var(--mu);">'+N+' bora/parcel entry · '+TN+' transporter</div></div></div>'
+      + '<button class="btn btn-green btn-full" style="margin-top:10px;" onclick="frOpenEntry()">&#10133; Freight Entry (naya bora / parcel)</button></div></div>';
+    if(!G.length) h += '<div style="text-align:center;padding:26px 10px;color:var(--mu);font-size:12.5px;'+FRC+'">Abhi koi freight entry nahi hai.<br>Transporter ka maal aane par <b>Freight Entry</b> bharein.</div>';
+    G.forEach(function(g){ h += frCard(g); });
+    el.innerHTML = h;
+  }
+  window.frRender = frRender;
+  function frCard(g){
+    var kEnc = encodeURIComponent(g.key), openE = window._frOpen[g.key+':e'], openP = window._frOpen[g.key+':p'];
+    var pays = g.pays.slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); });
+    var lastP = pays[0], col = g.pend > 0 ? '#c62828' : '#2e7d32';
+    var h = '<div class="card" style="margin-top:10px;border-left:4px solid '+col+';"><div class="card-body" style="'+FRC+'">'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><div><div style="font-size:15px;font-weight:800;">&#128668; '+escH(g.name)+'</div>'
+      + '<div style="font-size:11px;color:var(--mu);margin-top:2px;">'+(g.pendN ? g.pendN+' entry baaki · sabse purani '+dd(g.oldest) : 'Sab entries paid')+(lastP ? '<br>Last payment: '+dd(lastP.date)+' · '+fmt(lastP.paid) : '')+'</div></div>'
+      + '<div style="text-align:right;"><div style="font-size:9px;letter-spacing:1px;color:var(--mu);">BAAKI</div><div style="font-size:20px;font-weight:800;color:'+col+';">'+fmt(g.pend)+'</div></div></div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">'
+      + (g.pendN ? '<button class="btn btn-gold" style="padding:7px 12px;" onclick="frSettle(\''+kEnc+'\')">&#128179; Settle / Pay</button>' : '')
+      + '<button class="btn btn-outline" style="padding:7px 10px;" onclick="frOpenEntry(null,null,\''+kEnc+'\')">&#10133; Entry</button>'
+      + '<button class="btn btn-outline" style="padding:7px 10px;" onclick="frToggle(\''+kEnc+'\',\'e\')">&#128203; Entries ('+g.ent.length+')</button>'
+      + '<button class="btn btn-outline" style="padding:7px 10px;" onclick="frToggle(\''+kEnc+'\',\'p\')">&#129534; Payments ('+g.pays.length+')</button></div>';
+    if(openE){
+      h += '<div style="margin-top:10px;border-top:1px solid var(--bdr);">';
+      g.ent.slice().sort(function(a, b){ return String(b.e.date).localeCompare(String(a.e.date)); }).forEach(function(x){
+        var e = x.e, pd = x.p;
+        h += '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px dashed var(--bdr);">'
+          + '<div style="min-width:0;"><div style="font-size:12px;"><b>'+dd(e.date)+'</b>'+(e.poNo ? ' · '+escH(e.poNo) : '')+(e.supplier ? ' · '+escH(e.supplier) : '')+(e.city ? ' · '+escH(e.city) : '')+'</div>'
+          + '<div style="font-size:11px;color:var(--mu);">'+escH(frSum(e))+(e.lr ? ' · LR '+escH(e.lr) : '')+(e.note ? ' · '+escH(e.note) : '')+'</div></div>'
+          + '<div style="text-align:right;white-space:nowrap;"><div style="font-size:13px;font-weight:800;">'+fmt(num(e.amount))+'</div>'
+          + (pd ? '<div style="font-size:9px;font-weight:700;color:#fff;background:#2e7d32;padding:2px 7px;border-radius:8px;display:inline-block;">PAID '+escH(pd.no||'')+'</div>'
+                : '<div style="font-size:9px;font-weight:700;color:#fff;background:#c62828;padding:2px 7px;border-radius:8px;display:inline-block;">PENDING</div>'
+                  + '<div style="margin-top:3px;"><a href="javascript:void(0)" onclick="frOpenEntry(null,'+e.id+')" style="color:#1565c0;margin-right:10px;">&#9999;&#65039;</a><a href="javascript:void(0)" onclick="frDelEntry('+e.id+')" style="color:#c62828;">&#128465;</a></div>')
+          + '</div></div>';
+      });
+      if(!g.ent.length) h += '<div style="padding:8px 0;font-size:11px;color:var(--mu);">Koi entry nahi</div>';
+      h += '</div>';
+    }
+    if(openP){
+      h += '<div style="margin-top:10px;border-top:1px solid var(--bdr);">';
+      if(!pays.length) h += '<div style="padding:8px 0;font-size:11px;color:var(--mu);">Abhi tak koi settlement nahi hui</div>';
+      var emap = {}; frEntries().forEach(function(e){ emap[String(e.id)] = e; });
+      pays.forEach(function(pp){
+        var det = window._frOpen['p'+pp.id];
+        h += '<div style="padding:8px 0;border-bottom:1px dashed var(--bdr);"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">'
+          + '<div><div style="font-size:12px;"><b>'+escH(pp.no||'')+'</b> · '+dd(pp.date)+'</div><div style="font-size:11px;color:var(--mu);">'+(pp.entryIds||[]).length+' entry · '+escH(pp.payMode||'')+(pp.recvAcct ? ' ('+escH(pp.recvAcct)+')' : '')+(pp.disc > 0.004 ? ' · chhoot '+fmt(pp.disc) : '')+(pp.note ? ' · '+escH(pp.note) : '')+'</div></div>'
+          + '<div style="text-align:right;"><div style="font-size:13px;font-weight:800;color:#2e7d32;">'+fmt(pp.paid)+'</div>'
+          + '<a href="javascript:void(0)" onclick="frTogglePay('+pp.id+')" style="font-size:11px;color:#1565c0;margin-right:8px;">'+(det ? 'Chhupao' : 'Details')+'</a><a href="javascript:void(0)" onclick="frDelPay('+pp.id+')" style="font-size:11px;color:#c62828;">&#128465; Delete</a></div></div>';
+        if(det){
+          h += '<div style="margin-top:6px;background:#f6faf7;border-radius:10px;padding:6px 8px;">';
+          (pp.entryIds||[]).forEach(function(id){ var e = emap[String(id)]; if(!e){ h += '<div style="font-size:11px;color:var(--mu);">(entry hata di gayi)</div>'; return; }
+            h += '<div style="display:flex;justify-content:space-between;font-size:11px;padding:2px 0;"><span>'+dd(e.date)+(e.poNo ? ' · '+escH(e.poNo) : '')+' · '+escH(frSum(e))+(e.lr ? ' · LR '+escH(e.lr) : '')+'</span><b>'+fmt(num(e.amount))+'</b></div>'; });
+          h += '</div>';
+        }
+        h += '</div>';
+      });
+      h += '</div>';
+    }
+    return h + '</div></div>';
+  }
+  window.frToggle = function(kEnc, w){ var k = decodeURIComponent(kEnc)+':'+w; window._frOpen[k] = !window._frOpen[k]; frRender(); };
+  window.frTogglePay = function(id){ window._frOpen['p'+id] = !window._frOpen['p'+id]; frRender(); };
+
+  // ---------- Freight entry (naya / edit) ----------
+  function frPrefill(po){
+    var seen = {}, m = {}, res = [];
+    (po.lines||[]).forEach(function(l){
+      var g = (l.grp !== undefined && l.grp !== null) ? 'g'+l.grp : 'l'+l.lid; if(seen[g]) return; seen[g] = 1;
+      var u = l.unit || 'Bora'; if(m[u]) m[u].qty += num(l.qty); else { m[u] = {unit:u, qty:num(l.qty) || '', rate:''}; res.push(m[u]); }
+    });
+    return res.length ? res : [{unit:'Bora', qty:'', rate:''}];
+  }
+  window.frOpenEntry = function(poId, entryId, tEnc){
+    if(!isAdmin()){ showToast('\u26d4 Sirf Admin freight bhar sakta hai'); return; }
+    var e = entryId ? frEntries().filter(function(x){ return String(x.id) === String(entryId); })[0] : null;
+    if(e && frPaidMap()[String(e.id)]){ showToast('Ye entry paid ho chuki hai \u2014 edit nahi ho sakti'); return; }
+    var po = poId ? findPO(poId) : (e && e.poId ? findPO(e.poId) : null);
+    window._frLines = (e ? e.lines : (po ? frPrefill(po) : [{unit:'Bora', qty:'', rate:''}])).map(function(l){ return {unit:l.unit, qty:l.qty, rate:l.rate}; });
+    var names = {}; frEntries().concat(frPays()).forEach(function(r){ var k = tKey(r.transporter); if(k && !names[k]) names[k] = r.transporter; });
+    var tname = e ? e.transporter : (tEnc ? ((names[decodeURIComponent(tEnc)]) || decodeURIComponent(tEnc)) : '');
+    var poOpts = '<option value="">\u2014 Koi order nahi \u2014</option>' + pos().slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); }).slice(0, 80).map(function(p){
+      return '<option value="'+escH(String(p.id))+'"'+((po && String(po.id) === String(p.id)) ? ' selected' : '')+'>'+escH((p.poNo||'')+' \u00b7 '+(p.supplier||'')+' \u00b7 '+(p.city||'')+' \u00b7 '+dd(p.date))+'</option>'; }).join('');
+    modal('<div style="font-weight:800;font-size:15px;margin-bottom:8px;">&#128668; Freight Entry'+(e ? ' (edit)' : '')+'</div>'
+      + '<div class="ig"><label>Transporter</label><input type="text" id="fr-t" list="fr-tl" value="'+escH(tname)+'" placeholder="Transporter ka naam" autocomplete="off"/><datalist id="fr-tl">'+Object.keys(names).map(function(k){ return '<option value="'+escH(names[k])+'">'; }).join('')+'</datalist></div>'
+      + '<div class="row2"><div class="ig"><label>Date (maal kab aaya)</label><input type="date" id="fr-d" value="'+(e ? e.date : today())+'"/></div><div class="ig"><label>LR / Bilty No</label><input type="text" id="fr-lr" value="'+escH(e ? e.lr||'' : '')+'" placeholder="optional"/></div></div>'
+      + '<div class="ig"><label>Kis Order ka maal? (optional)</label><select id="fr-po" onchange="frPoChanged()" style="'+FRC+'">'+poOpts+'</select></div>'
+      + '<div style="font-size:10px;letter-spacing:1px;color:var(--mu);margin:2px 0 4px;">BORA / PETI / PARCEL \u2014 QTY \u00d7 RATE</div><div id="fr-lines"></div>'
+      + '<button class="btn btn-outline" style="padding:6px 12px;margin-bottom:8px;" onclick="frAddLine()">&#10133; Line jodein</button>'
+      + '<div style="background:#f6faf7;border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;'+FRC+'"><span style="font-size:11px;letter-spacing:1px;color:var(--mu);">TOTAL FREIGHT</span><b id="fr-total" style="font-size:18px;">\u20b90</b></div>'
+      + '<div class="ig"><label>Note (optional)</label><input type="text" id="fr-n" value="'+escH(e ? e.note||'' : '')+'"/></div>'
+      + '<div style="display:flex;gap:8px;"><button class="btn btn-outline" style="flex:1;" onclick="otCloseModal()">Cancel</button><button class="btn btn-gold" style="flex:2;" onclick="frSaveEntry('+(e ? e.id : 'null')+')">Save Entry</button></div>');
+    frDrawLines();
+  };
+  window.frPoChanged = function(){
+    var v = (document.getElementById('fr-po')||{}).value, po = v ? findPO(v) : null;
+    var hasRate = window._frLines.some(function(l){ return num(l.rate) > 0; });
+    if(po && !hasRate){ window._frLines = frPrefill(po); frDrawLines(); }
+  };
+  function frDrawLines(){
+    var el = document.getElementById('fr-lines'); if(!el) return;
+    var L = window._frLines, h = '';
+    L.forEach(function(l, i){
+      h += '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">'
+        + '<select onchange="frLine('+i+',\'unit\',this.value)" style="flex:1.3;min-width:0;padding:8px;border:1px solid var(--bdr);'+FRC+'">'+unitOpts(l.unit||'Bora')+'</select>'
+        + '<input type="number" inputmode="decimal" placeholder="Qty" value="'+(l.qty === '' || l.qty === undefined ? '' : l.qty)+'" oninput="frLine('+i+',\'qty\',this.value)" style="flex:.8;min-width:0;padding:8px;"/>'
+        + '<input type="number" inputmode="decimal" placeholder="Rate \u20b9" value="'+(l.rate === '' || l.rate === undefined ? '' : l.rate)+'" oninput="frLine('+i+',\'rate\',this.value)" style="flex:1;min-width:0;padding:8px;"/>'
+        + '<b id="fr-la-'+i+'" style="flex:1;text-align:right;font-size:12px;'+FRC+'">'+fmt(num(l.qty)*num(l.rate))+'</b>'
+        + (L.length > 1 ? '<button class="btn btn-outline" style="padding:5px 8px;" onclick="frDelLine('+i+')">&#10005;</button>' : '')+'</div>';
+    });
+    el.innerHTML = h; frTotal();
+  }
+  function frTotal(){ var t = 0; (window._frLines||[]).forEach(function(l){ t += num(l.qty)*num(l.rate); }); var e = document.getElementById('fr-total'); if(e) e.textContent = fmt(r2(t)); }
+  window.frLine = function(i, f, v){ var l = window._frLines[i]; if(!l) return; l[f] = v; var a = document.getElementById('fr-la-'+i); if(a) a.textContent = fmt(num(l.qty)*num(l.rate)); frTotal(); };
+  window.frAddLine = function(){ window._frLines.push({unit:'Bora', qty:'', rate:''}); frDrawLines(); };
+  window.frDelLine = function(i){ window._frLines.splice(i, 1); if(!window._frLines.length) window._frLines.push({unit:'Bora', qty:'', rate:''}); frDrawLines(); };
+  window.frSaveEntry = function(entryId){
+    var tn = ((document.getElementById('fr-t')||{}).value || '').trim();
+    if(!tn){ showToast('\u26a0\ufe0f Transporter ka naam likhein'); return; }
+    var L = window._frLines.filter(function(l){ return num(l.qty) > 0 && num(l.rate) > 0; }).map(function(l){ return {unit:l.unit, qty:num(l.qty), rate:num(l.rate)}; });
+    if(!L.length){ showToast('\u26a0\ufe0f Kam se kam ek line me qty aur rate bharein'); return; }
+    var amount = r2(L.reduce(function(s, l){ return s + l.qty*l.rate; }, 0));
+    var date = (document.getElementById('fr-d')||{}).value || today();
+    var lr = ((document.getElementById('fr-lr')||{}).value || '').trim();
+    var pv = (document.getElementById('fr-po')||{}).value, po = pv ? findPO(pv) : null;
+    if(lr){
+      var dup = frEntries().some(function(x){ return String(x.id) !== String(entryId) && tKey(x.transporter) === tKey(tn) && String(x.lr||'').trim().toLowerCase() === lr.toLowerCase(); });
+      if(dup && !confirm('Is transporter ki yahi LR/Bilty no ki entry pehle se hai. Phir bhi add karein?')) return;
+    }
+    var fields = {transporter:tn, date:date, lr:lr, note:((document.getElementById('fr-n')||{}).value || '').trim(), lines:L, amount:amount,
+      poId: po ? po.id : '', poNo: po ? (po.poNo||'') : '', supplier: po ? (po.supplier||'') : '', city: po ? (po.city||'') : ''};
+    if(entryId){
+      var e = frEntries().filter(function(x){ return String(x.id) === String(entryId); })[0];
+      if(!e) return; for(var k in fields){ e[k] = fields[k]; } e.editedAt = new Date().toISOString();
+    } else {
+      var rec = {id:uid(), kind:'fe', createdAt:new Date().toISOString()}; for(var k2 in fields){ rec[k2] = fields[k2]; }
+      frecs().push(rec);
+    }
+    frSave(); closeModal(); frAfter(); showToast('\u2705 Freight entry save ho gayi \u2014 '+fmt(amount));
+  };
+  window.frDelEntry = function(id){
+    if(!isAdmin()) return;
+    if(frPaidMap()[String(id)]){ showToast('Paid entry delete nahi ho sakti \u2014 pehle settlement delete karein'); return; }
+    if(!confirm('Ye freight entry delete karein?')) return;
+    freightRecs = frecs().filter(function(r){ return String(r.id) !== String(id); });
+    frSave(); frAfter(); showToast('Entry delete ho gayi');
+  };
+
+  // ---------- Settle / Pay (transporter ke saare pending bora/parcel ek saath) ----------
+  function frNextNo(date){
+    var d = String(date||today()), mons = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    var tag = mons[(parseInt(d.slice(5,7), 10) || 1) - 1]+d.slice(2,4), n = 0;
+    frPays().forEach(function(p){ var m = /^FP\/([A-Z]{3}\d{2})\/(\d+)$/.exec(p.no||''); if(m && m[1] === tag) n = Math.max(n, parseInt(m[2], 10)); });
+    return 'FP/'+tag+'/'+String(n+1).padStart(3, '0');
+  }
+  window.frSettle = function(tEnc){
+    if(!isAdmin()){ showToast('\u26d4 Sirf Admin payment kar sakta hai'); return; }
+    var key = decodeURIComponent(tEnc), g = frGroups().filter(function(x){ return x.key === key; })[0];
+    if(!g || !g.pendN){ showToast('Is transporter ka koi freight baaki nahi'); return; }
+    var pend = g.ent.filter(function(x){ return !x.p; }).sort(function(a, b){ return String(a.e.date).localeCompare(String(b.e.date)) || (a.e.id - b.e.id); });
+    window._frSettle = {key:key, name:g.name, list:pend.map(function(x){ return x.e; })};
+    var rows = pend.map(function(x, i){ var e = x.e;
+      return '<label style="display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--bdr);cursor:pointer;'+FRC+'">'
+        + '<input type="checkbox" class="fr-chk" data-i="'+i+'" checked onchange="frCalc()" style="width:18px;height:18px;margin-top:2px;flex-shrink:0;"/>'
+        + '<div style="flex:1;min-width:0;"><div style="font-size:12px;"><b>'+dd(e.date)+'</b>'+(e.poNo ? ' \u00b7 '+escH(e.poNo) : '')+(e.supplier ? ' \u00b7 '+escH(e.supplier) : '')+(e.city ? ' \u00b7 '+escH(e.city) : '')+'</div>'
+        + '<div style="font-size:11px;color:var(--mu);">'+escH(frSum(e))+(e.lr ? ' \u00b7 LR '+escH(e.lr) : '')+'</div></div>'
+        + '<b style="font-size:13px;">'+fmt(num(e.amount))+'</b></label>'; }).join('');
+    var hasAcct = false; try{ hasAcct = getRecvAccts().length > 0; }catch(e){}
+    modal('<div style="font-weight:800;font-size:15px;">&#128179; Settle \u2014 '+escH(g.name)+'</div>'
+      + '<div style="font-size:11px;color:var(--mu);margin:2px 0 8px;'+FRC+'">Jo bora/parcel ka payment aaj de rahe hain unhe tick rakhein. Baaki PENDING rahenge.</div>'
+      + '<div style="display:flex;gap:6px;align-items:flex-end;margin-bottom:6px;"><div class="ig" style="flex:1;margin:0;"><label>Aaj sirf itna dena hai? (optional)</label><input type="number" id="fr-limit" inputmode="decimal" placeholder="\u20b9 amount"/></div><button class="btn btn-outline" style="padding:9px 12px;" onclick="frAutoPick()">Purane pehle chuno</button></div>'
+      + '<div style="max-height:34vh;overflow-y:auto;border-top:1px solid var(--bdr);">'+rows+'</div>'
+      + '<div style="background:#f6faf7;border-radius:12px;padding:10px 12px;margin:10px 0;'+FRC+'"><div style="display:flex;justify-content:space-between;"><span style="font-size:11px;color:var(--mu);" id="fr-selcnt"></span><b id="fr-seltot" style="font-size:17px;">\u20b90</b></div></div>'
+      + '<div class="row2"><div class="ig"><label>Payment Date</label><input type="date" id="fr-pd" value="'+today()+'"/></div><div class="ig"><label>Mode</label><select id="fr-pm" onchange="frModeChanged()"><option>Cash</option><option>UPI</option><option>Bank</option></select></div></div>'
+      + '<div class="ig" id="fr-acctwrap" style="display:none;"><label>&#127974; Kis account se payment hua?</label><select id="fr-acct" style="'+FRC+'"></select></div>'
+      + '<div class="ig"><label>Amount Diya (\u20b9) \u2014 kam ho to farak "chhoot" ban jaayega</label><input type="number" id="fr-paid" inputmode="decimal" style="font-size:16px;font-weight:700;" oninput="frPaidTyped()"/></div>'
+      + '<div id="fr-disc" style="font-size:11px;color:#a85600;margin:-4px 0 8px;'+FRC+'"></div>'
+      + '<div class="ig"><label>Note (optional)</label><input type="text" id="fr-pn" placeholder="Jaise: gaadi no / cheque no"/></div>'
+      + '<div style="display:flex;gap:8px;"><button class="btn btn-outline" style="flex:1;" onclick="otCloseModal()">Cancel</button><button class="btn btn-gold" style="flex:2;" onclick="frDoSettle()">Payment Save</button></div>');
+    window._frPaidManual = false; frCalc();
+  };
+  function frChecked(){ var S = window._frSettle; if(!S) return []; var out = []; document.querySelectorAll('.fr-chk').forEach(function(c){ if(c.checked) out.push(S.list[parseInt(c.getAttribute('data-i'), 10)]); }); return out; }
+  window.frCalc = function(){
+    var sel = frChecked(), t = r2(sel.reduce(function(s, e){ return s + num(e.amount); }, 0));
+    var a = document.getElementById('fr-selcnt'); if(a) a.textContent = sel.length+' entry chuni gayi';
+    var b = document.getElementById('fr-seltot'); if(b) b.textContent = fmt(t);
+    var p = document.getElementById('fr-paid'); if(p && !window._frPaidManual) p.value = t || '';
+    window._frSelTotal = t; frPaidTyped(true);
+  };
+  window.frPaidTyped = function(auto){
+    if(auto !== true) window._frPaidManual = true;
+    var p = num((document.getElementById('fr-paid')||{}).value), t = window._frSelTotal || 0, d = document.getElementById('fr-disc'); if(!d) return;
+    d.textContent = (p > 0 && p < t - 0.004) ? 'Chhoot (discount): '+fmt(r2(t - p))+' \u2014 entries phir bhi poori paid maani jaayengi' : (p > t + 0.004 ? '\u26a0\ufe0f Amount chuni hui entries se zyada hai' : '');
+  };
+  window.frAutoPick = function(){
+    var lim = num((document.getElementById('fr-limit')||{}).value), S = window._frSettle; if(!S) return;
+    if(lim <= 0){ showToast('Pehle amount likhein'); return; }
+    var run = 0, stop = false;
+    document.querySelectorAll('.fr-chk').forEach(function(c){
+      var e = S.list[parseInt(c.getAttribute('data-i'), 10)], a = num(e.amount);
+      if(!stop && run + a <= lim + 0.004){ c.checked = true; run += a; } else { c.checked = false; stop = true; }
+    });
+    window._frPaidManual = false; frCalc();
+  };
+  window.frModeChanged = function(){
+    var m = (document.getElementById('fr-pm')||{}).value, w = document.getElementById('fr-acctwrap'), has = false;
+    try{ has = getRecvAccts().length > 0; }catch(e){}
+    if(w){ if(has && (m === 'UPI' || m === 'Bank')){ fillRecvAcctSelect('fr-acct'); w.style.display = ''; } else { w.style.display = 'none'; var s0 = document.getElementById('fr-acct'); if(s0) s0.value = ''; } }
+  };
+  window.frDoSettle = function(){
+    var S = window._frSettle; if(!S || !isAdmin()) return;
+    var sel = frChecked(); if(!sel.length){ showToast('\u26a0\ufe0f Kam se kam ek entry chunein'); return; }
+    var total = r2(sel.reduce(function(s, e){ return s + num(e.amount); }, 0)), paid = r2(num((document.getElementById('fr-paid')||{}).value));
+    if(paid <= 0){ showToast('\u26a0\ufe0f Amount likhein'); return; }
+    if(paid > total + 0.004){ showToast('\u26a0\ufe0f Amount chuni hui entries ('+fmt(total)+') se zyada nahi ho sakta'); return; }
+    var mode = (document.getElementById('fr-pm')||{}).value || 'Cash', acct = '';
+    if(mode === 'UPI' || mode === 'Bank'){
+      var has = false; try{ has = getRecvAccts().length > 0; }catch(e){}
+      acct = (document.getElementById('fr-acct')||{}).value || '';
+      if(has && !acct){ showToast('\u26a0\ufe0f Kis account se payment hua \u2014 account select karein!'); return; }
+    }
+    var date = (document.getElementById('fr-pd')||{}).value || today(), note = ((document.getElementById('fr-pn')||{}).value || '').trim();
+    var already = frPaidMap(); if(sel.some(function(e){ return already[String(e.id)]; })){ showToast('Koi entry pehle hi paid ho chuki hai \u2014 dobara kholein'); closeModal(); frAfter(); return; }
+    var no = frNextNo(date), disc = r2(total - paid), pid = uid(), now = new Date().toISOString();
+    var exp = {id:Date.now(), date:date, category:'Transport / Freight', desc:'Freight \u2014 '+S.name+' ('+no+')', amount:paid, payMode:mode, recvAcct:acct,
+      notes:sel.length+' bora/parcel entry settle'+(disc > 0.004 ? ' \u00b7 chhoot '+fmt(disc) : '')+(note ? ' \u00b7 '+note : ''), savedAt:now, frPayId:pid};
+    frecs().push({id:pid, kind:'fp', no:no, date:date, transporter:S.name, entryIds:sel.map(function(e){ return e.id; }), total:total, paid:paid, disc:disc, payMode:mode, recvAcct:acct, note:note, expId:exp.id, createdAt:now});
+    expenses.unshift(exp);
+    frSave(); LS.sync('expenses', expenses);
+    closeModal(); window._frSettle = null; frAfter();
+    showToast('\u2705 '+no+' \u2014 '+fmt(paid)+' paid ('+sel.length+' entry)');
+  };
+  window.frDelPay = function(id){
+    if(!isAdmin()) return;
+    var p = frPays().filter(function(x){ return String(x.id) === String(id); })[0]; if(!p) return;
+    if(!confirm((p.no||'')+' ('+fmt(p.paid)+') delete karein?\n\nIski saari entries wapas PENDING ho jaayengi aur Expense bhi hat jaayega.')) return;
+    freightRecs = frecs().filter(function(r){ return String(r.id) !== String(id); });
+    expenses = expenses.filter(function(e){ return !(String(e.frPayId) === String(p.id) || (p.expId && String(e.id) === String(p.expId))); });
+    frSave(); LS.sync('expenses', expenses); frAfter(); showToast('Freight payment delete ho gayi');
+  };
 
   // ---------- MODAL ----------
   function modal(html){
