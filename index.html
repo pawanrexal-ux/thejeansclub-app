@@ -2368,11 +2368,16 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
           <button class="btn btn-outline" id="ot-tab-daily" onclick="otTab('daily')" style="flex:1 1 45%;padding:10px 4px;font-size:12px;">&#128197; Aaj ka Maal</button>
           <button class="btn btn-outline" id="ot-tab-orders" onclick="otTab('orders')" style="flex:1 1 45%;padding:10px 4px;font-size:12px;">&#128203; Orders</button>
           <button class="btn btn-outline" id="ot-tab-history" onclick="otTab('history')" style="flex:1 1 45%;padding:10px 4px;font-size:12px;">&#128193; History</button>
-          <button class="btn btn-outline" id="ot-tab-freight" onclick="otTab('freight')" style="flex:1 1 100%;padding:10px 4px;font-size:12px;display:none;">&#128668; Freight / Transporter</button>
+          <button class="btn btn-outline" id="ot-tab-trans" onclick="otTab('trans')" style="flex:1 1 45%;padding:10px 4px;font-size:12px;display:none;">&#128667; Transporter</button>
+          <button class="btn btn-outline" id="ot-tab-freight" onclick="otTab('freight')" style="flex:1 1 45%;padding:10px 4px;font-size:12px;display:none;">&#128668; Freight / Settle</button>
         </div>
 
         <div id="ot-view-history" style="display:none;">
           <div id="ot-hist-body"></div>
+        </div>
+
+        <div id="ot-view-trans" style="display:none;">
+          <div id="ot-trans-body"></div>
         </div>
 
         <div id="ot-view-freight" style="display:none;">
@@ -21364,19 +21369,21 @@ function _odReset(){
     ['ot-new-btn-coming','ot-new-btn-orders'].forEach(function(id){ var b = document.getElementById(id); if(b) b.style.display = (id==='ot-new-btn-coming') ? 'none' : (canCreate() ? '' : 'none'); });
     var ob = document.getElementById('ot-tab-orders'); if(ob) ob.style.display = isAdmin() ? '' : 'none';
     var fb = document.getElementById('ot-tab-freight'); if(fb) fb.style.display = isAdmin() ? '' : 'none';
+    var tb = document.getElementById('ot-tab-trans'); if(tb) tb.style.display = canCreate() ? '' : 'none';
     otTab(window._otTabName, true);
   };
   window.otTab = function(name, noScroll){
     if((name==='orders' || name==='freight') && !isAdmin()) name = 'coming';
+    if(name==='trans' && !canCreate()) name = 'coming';
     window._otTabName = name;
-    var T = ['coming','daily','orders','history','freight'];
+    var T = ['coming','daily','orders','history','trans','freight'];
     for(var k=0;k<T.length;k++){ if(!document.getElementById('ot-view-'+T[k])) return; }
     T.forEach(function(t){
       document.getElementById('ot-view-'+t).style.display = name===t ? '' : 'none';
       document.getElementById('ot-tab-'+t).className = 'btn ' + (name===t ? 'btn-gold' : 'btn-outline');
     });
     renderBanner();
-    if(name==='coming') renderComing(); else if(name==='daily') renderDaily(); else if(name==='history') renderHistory(); else if(name==='freight') frRender(); else otRenderList();
+    if(name==='coming') renderComing(); else if(name==='daily') renderDaily(); else if(name==='history') renderHistory(); else if(name==='freight') frRender(); else if(name==='trans') trRender(); else otRenderList();
     otUpdateBadge();
   };
   window.otSetDate = function(v){ window._otDate = v || today(); renderDaily(); };
@@ -21546,7 +21553,7 @@ function _odReset(){
     R.slice().sort(function(a,b){ return String(a.time||'') < String(b.time||'') ? -1 : 1; }).forEach(function(r){
       var po = pos().filter(function(p){ return String(p.id)===String(r.poId); })[0];
       h += '<div style="background:#fff;border:1px solid var(--bdr);padding:8px 12px;margin-bottom:6px;font-family:Arial,sans-serif;font-size:12px;display:flex;justify-content:space-between;gap:8px;align-items:center;">'
-        + '<div style="min-width:0;"><b>'+escH(r.item||'-')+'</b> \u2014 <b style="color:#2e7d32;">'+(r.pcs?num(r.pcs)+' Nos \u00b7 ':'')+num(r.qty)+' '+escH(r.unit||'')+'</b><div style="color:var(--mu);font-size:11px;">'+(isAdmin() ? escH(r.supplier||'')+(po?' \u00b7 '+escH(po.poNo):'')+' \u00b7 ' : '')+escH(r.time||'')+(r.by?' \u00b7 '+escH(r.by):'')+recExtra(r)+(r.note?' \u00b7 '+escH(r.note):'')+'</div></div>'
+        + '<div style="min-width:0;"><b>'+escH(r.item||'-')+'</b> \u2014 <b style="color:#2e7d32;">'+(r.pcs?num(r.pcs)+' Nos \u00b7 ':'')+num(r.qty)+' '+escH(r.unit||'')+'</b><div style="color:var(--mu);font-size:11px;">'+(isAdmin() ? escH(r.supplier||'')+' \u00b7 ' : '')+escH(r.time||'')+(r.by?' \u00b7 '+escH(r.by):'')+recExtra(r)+(r.note?' \u00b7 '+escH(r.note):'')+'</div></div>'
         + (isAdmin() ? '<button class="btn btn-outline" style="padding:4px 9px;" onclick="otDelReceipt('+r.id+')">\ud83d\uddd1</button>' : '')
         + '</div>';
     });
@@ -21619,7 +21626,7 @@ function _odReset(){
       if(f==='closedshort' && i.status!=='closedshort') return false;
       if(f==='damage' && !i.hasDmg) return false;
       if(q){
-        var hay = (x.po.poNo+' '+(x.po.supplier||'')+' '+(x.po.city||'')+' '+(x.po.transport||'')+' '+(x.po.lines||[]).map(function(l){ return l.item; }).join(' ')).toLowerCase();
+        var hay = ((x.po.supplier||'')+' '+(x.po.city||'')+' '+(x.po.transport||'')+' '+(x.po.lines||[]).map(function(l){ return l.item; }).join(' ')).toLowerCase();
         if(hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -21706,7 +21713,7 @@ function _odReset(){
     return '<button class="btn btn-outline" style="padding:7px 10px;" onclick="frOpenEntry('+po.id+')">\ud83d\ude9a Freight</button>';
   }
   window._frOpen = window._frOpen || {};
-  function frAfter(){ try{ if(window._otTabName === 'freight') frRender(); else if(window._otTabName === 'orders') otRenderList(); }catch(e){} }
+  function frAfter(){ try{ if(window._otTabName === 'freight') frRender(); else if(window._otTabName === 'trans') trRender(); else if(window._otTabName === 'orders') otRenderList(); }catch(e){} }
   var FRC = 'font-family:Arial,sans-serif;';
 
   function frRender(){
@@ -21741,7 +21748,7 @@ function _odReset(){
       g.ent.slice().sort(function(a, b){ return String(b.e.date).localeCompare(String(a.e.date)); }).forEach(function(x){
         var e = x.e, pd = x.p;
         h += '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px dashed var(--bdr);">'
-          + '<div style="min-width:0;"><div style="font-size:12px;"><b>'+dd(e.date)+'</b>'+(e.poNo ? ' · '+escH(e.poNo) : '')+(e.supplier ? ' · '+escH(e.supplier) : '')+(e.city ? ' · '+escH(e.city) : '')+'</div>'
+          + '<div style="min-width:0;"><div style="font-size:12px;"><b>'+dd(e.date)+'</b>'+(e.supplier ? ' · '+escH(e.supplier) : '')+(e.city ? ' · '+escH(e.city) : '')+'</div>'
           + '<div style="font-size:11px;color:var(--mu);">'+escH(frSum(e))+(e.lr ? ' · LR '+escH(e.lr) : '')+(e.note ? ' · '+escH(e.note) : '')+'</div></div>'
           + '<div style="text-align:right;white-space:nowrap;"><div style="font-size:13px;font-weight:800;">'+fmt(num(e.amount))+'</div>'
           + (pd ? '<div style="font-size:9px;font-weight:700;color:#fff;background:#2e7d32;padding:2px 7px;border-radius:8px;display:inline-block;">PAID '+escH(pd.no||'')+'</div>'
@@ -21765,7 +21772,7 @@ function _odReset(){
         if(det){
           h += '<div style="margin-top:6px;background:#f6faf7;border-radius:10px;padding:6px 8px;">';
           (pp.entryIds||[]).forEach(function(id){ var e = emap[String(id)]; if(!e){ h += '<div style="font-size:11px;color:var(--mu);">(entry hata di gayi)</div>'; return; }
-            h += '<div style="display:flex;justify-content:space-between;font-size:11px;padding:2px 0;"><span>'+dd(e.date)+(e.poNo ? ' · '+escH(e.poNo) : '')+' · '+escH(frSum(e))+(e.lr ? ' · LR '+escH(e.lr) : '')+'</span><b>'+fmt(num(e.amount))+'</b></div>'; });
+            h += '<div style="display:flex;justify-content:space-between;font-size:11px;padding:2px 0;"><span>'+dd(e.date)+' · '+escH(frSum(e))+(e.lr ? ' · LR '+escH(e.lr) : '')+'</span><b>'+fmt(num(e.amount))+'</b></div>'; });
           h += '</div>';
         }
         h += '</div>';
@@ -21795,7 +21802,7 @@ function _odReset(){
     var names = {}; frEntries().concat(frPays()).forEach(function(r){ var k = tKey(r.transporter); if(k && !names[k]) names[k] = r.transporter; });
     var tname = e ? e.transporter : (tEnc ? ((names[decodeURIComponent(tEnc)]) || decodeURIComponent(tEnc)) : '');
     var poOpts = '<option value="">\u2014 Koi order nahi \u2014</option>' + pos().slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); }).slice(0, 80).map(function(p){
-      return '<option value="'+escH(String(p.id))+'"'+((po && String(po.id) === String(p.id)) ? ' selected' : '')+'>'+escH((p.poNo||'')+' \u00b7 '+(p.supplier||'')+' \u00b7 '+(p.city||'')+' \u00b7 '+dd(p.date))+'</option>'; }).join('');
+      return '<option value="'+escH(String(p.id))+'"'+((po && String(po.id) === String(p.id)) ? ' selected' : '')+'>'+escH((p.supplier||'')+' \u00b7 '+(p.city||'')+' \u00b7 '+dd(p.date))+'</option>'; }).join('');
     modal('<div style="font-weight:800;font-size:15px;margin-bottom:8px;">&#128668; Freight Entry'+(e ? ' (edit)' : '')+'</div>'
       + '<div class="ig"><label>Transporter</label><input type="text" id="fr-t" list="fr-tl" value="'+escH(tname)+'" placeholder="Transporter ka naam" autocomplete="off"/><datalist id="fr-tl">'+Object.keys(names).map(function(k){ return '<option value="'+escH(names[k])+'">'; }).join('')+'</datalist></div>'
       + '<div class="row2"><div class="ig"><label>Date (maal kab aaya)</label><input type="date" id="fr-d" value="'+(e ? e.date : today())+'"/></div><div class="ig"><label>LR / Bilty No</label><input type="text" id="fr-lr" value="'+escH(e ? e.lr||'' : '')+'" placeholder="optional"/></div></div>'
@@ -21846,7 +21853,7 @@ function _odReset(){
       poId: po ? po.id : '', poNo: po ? (po.poNo||'') : '', supplier: po ? (po.supplier||'') : '', city: po ? (po.city||'') : ''};
     if(entryId){
       var e = frEntries().filter(function(x){ return String(x.id) === String(entryId); })[0];
-      if(!e) return; for(var k in fields){ e[k] = fields[k]; } e.editedAt = new Date().toISOString();
+      if(!e) return; for(var k in fields){ e[k] = fields[k]; } delete e.src; e.editedAt = new Date().toISOString();
     } else {
       var rec = {id:uid(), kind:'fe', createdAt:new Date().toISOString()}; for(var k2 in fields){ rec[k2] = fields[k2]; }
       frecs().push(rec);
@@ -21877,7 +21884,7 @@ function _odReset(){
     var rows = pend.map(function(x, i){ var e = x.e;
       return '<label style="display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--bdr);cursor:pointer;'+FRC+'">'
         + '<input type="checkbox" class="fr-chk" data-i="'+i+'" checked onchange="frCalc()" style="width:18px;height:18px;margin-top:2px;flex-shrink:0;"/>'
-        + '<div style="flex:1;min-width:0;"><div style="font-size:12px;"><b>'+dd(e.date)+'</b>'+(e.poNo ? ' \u00b7 '+escH(e.poNo) : '')+(e.supplier ? ' \u00b7 '+escH(e.supplier) : '')+(e.city ? ' \u00b7 '+escH(e.city) : '')+'</div>'
+        + '<div style="flex:1;min-width:0;"><div style="font-size:12px;"><b>'+dd(e.date)+'</b>'+(e.supplier ? ' \u00b7 '+escH(e.supplier) : '')+(e.city ? ' \u00b7 '+escH(e.city) : '')+'</div>'
         + '<div style="font-size:11px;color:var(--mu);">'+escH(frSum(e))+(e.lr ? ' \u00b7 LR '+escH(e.lr) : '')+'</div></div>'
         + '<b style="font-size:13px;">'+fmt(num(e.amount))+'</b></label>'; }).join('');
     var hasAcct = false; try{ hasAcct = getRecvAccts().length > 0; }catch(e){}
@@ -21954,6 +21961,303 @@ function _odReset(){
     frSave(); LS.sync('expenses', expenses); frAfter(); showToast('Freight payment delete ho gayi');
   };
 
+  // ================= TRANSPORTER: parcel form se naam + freight, daily-wise / transporter-wise list, dashboard =================
+  // Parcel form me jo Transporter ka naam bharte hain wo po.tname me save hota hai. Freight (sirf Admin) ek freight entry
+  // (kind:'fe', src:'parcel') ban jaati hai, jo Freight / Settle tab me bhi dikhti hai aur wahin se settle hoti hai.
+  window._trQ = window._trQ || '';
+  window._trMode = window._trMode || 't';
+  window._trMonth = window._trMonth || '';
+  window._trOpen = window._trOpen || {};
+  window._trAuto = window._trAuto || '';
+  window._trRowLim = window._trRowLim || 30;
+  window._trDayLim = window._trDayLim || 10;
+
+  function trEnc(s){ return encodeURIComponent(String(s == null ? '' : s)).replace(/'/g, '%27'); }
+  function trLinked(poId){
+    return frEntries().filter(function(e){ return e.poId !== undefined && e.poId !== null && e.poId !== '' && String(e.poId) === String(poId); });
+  }
+  function trNames(){
+    var n = {};
+    frEntries().concat(frPays()).forEach(function(r){ var k = tKey(r.transporter); if(k && !n[k]) n[k] = r.transporter; });
+    pos().forEach(function(p){ var k = tKey(p.tname); if(k && !n[k]) n[k] = p.tname; });
+    return Object.keys(n).map(function(k){ return n[k]; }).sort(function(a, b){ return String(a).toLowerCase() < String(b).toLowerCase() ? -1 : 1; });
+  }
+  function poBora(po){
+    var m = {}, o = [], n = 0;
+    ((po && po.lines) || []).forEach(function(l){
+      if(l.sec) return;
+      var u = l.unit || 'Bora', q = num(l.qty);
+      if(m[u] === undefined){ m[u] = 0; o.push(u); }
+      m[u] += q; n += q;
+    });
+    return {t:o.map(function(u){ return m[u]+' '+u; }).join(' + '), n:n};
+  }
+  function poItems(po){
+    var seen = {}, a = [];
+    ((po && po.lines) || []).forEach(function(l){ if(l.item && !seen[l.item]){ seen[l.item] = 1; a.push(l.item); } });
+    return a.length > 3 ? a.slice(0, 3).join(', ')+' +'+(a.length-3) : a.join(', ');
+  }
+
+  // ---------- Parcel form ke do naye box ----------
+  function trFormFields(po){
+    var adm = isAdmin(), L = po ? trLinked(po.id) : [], pm = frPaidMap();
+    var tn = po ? (po.tname || (L[0] && L[0].transporter) || '') : '';
+    var amt = '', lock = false, why = '';
+    if(L.length){
+      amt = r2(L.reduce(function(s, e){ return s + num(e.amount); }, 0));
+      if(L.length > 1 || L[0].src !== 'parcel' || pm[String(L[0].id)]){
+        lock = true;
+        why = (L.length === 1 && pm[String(L[0].id)]) ? 'Ye freight paid ho chuka hai, yaha se badal nahi sakta.' : 'Ye freight Freight tab se bhara gaya hai \u2014 wahin se badlein.';
+      }
+    }
+    var dl = '<datalist id="ot-tn-list">'+trNames().map(function(n){ return '<option value="'+escH(n)+'">'; }).join('')+'</datalist>';
+    var nameBox = '<div class="ig"><label>Transporter ka Naam</label><input type="text" id="ot-f-tname" list="ot-tn-list" value="'+escH(String(tn))+'" placeholder="Naam likho" autocomplete="off"/></div>';
+    if(!adm) return dl + nameBox;
+    var frBox = '<div class="ig"><label>Freight / Bhada (\u20b9)</label><input type="number" inputmode="decimal" id="ot-f-fr" value="'+(amt || '')+'" placeholder="0"'+(lock ? ' disabled' : '')+'/></div>';
+    return dl + '<div class="row2">'+nameBox+frBox+'</div>' + (lock ? '<div style="font-size:10.5px;color:#a85600;margin:-4px 0 8px;'+FRC+'">'+escH(why)+'</div>' : '');
+  }
+  function trApplyForm(po, tn){
+    if(!po) return;
+    po.tname = tn || '';
+    if(!isAdmin()) return;
+    var fe = document.getElementById('ot-f-fr'); if(!fe || fe.disabled) return;
+    var amt = r2(num(fe.value)), L = trLinked(po.id), pm = frPaidMap();
+    var ex = (L.length === 1 && L[0].src === 'parcel' && !pm[String(L[0].id)]) ? L[0] : null;
+    if(amt > 0){
+      var f = {transporter:tn, date:po.date, lines:[{unit:'Parcel', qty:1, rate:amt}], amount:amt, poId:po.id, poNo:po.poNo||'', supplier:po.supplier||'', city:po.city||'', src:'parcel'};
+      if(ex){ for(var k in f){ ex[k] = f[k]; } ex.editedAt = new Date().toISOString(); }
+      else if(!L.length){ f.id = uid(); f.kind = 'fe'; f.lr = ''; f.note = ''; f.createdAt = new Date().toISOString(); frecs().push(f); }
+    } else if(ex){
+      freightRecs = frecs().filter(function(r){ return r !== ex; });
+    }
+    frSave();
+  }
+
+  // ---------- rows: har parcel / freight entry = ek row ----------
+  function trRows(){
+    var pm = frPaidMap(), rows = [], byId = {}, covered = {};
+    pos().forEach(function(p){ byId[String(p.id)] = p; });
+    frEntries().forEach(function(e){
+      var k = tKey(e.transporter); if(!k) return;
+      var p = (e.poId !== undefined && e.poId !== null && e.poId !== '') ? byId[String(e.poId)] : null;
+      if(p) covered[String(p.id)+'|'+k] = 1;
+      var b = p ? poBora(p) : {t:frSum(e) === '\u2014' ? '' : frSum(e), n:0};
+      rows.push({key:k, name:e.transporter, date:String(e.date || (p && p.date) || ''), e:e, po:p, paid:pm[String(e.id)] || null, amount:num(e.amount),
+        supplier:String((p ? p.supplier : e.supplier) || ''), city:String((p ? p.city : e.city) || ''), lr:String(e.lr || ''), poNo:String((p ? p.poNo : e.poNo) || ''),
+        bora:b.t, boraN:b.n, items:p ? poItems(p) : ''});
+    });
+    pos().forEach(function(p){
+      var k = tKey(p.tname); if(!k || covered[String(p.id)+'|'+k]) return;
+      var b = poBora(p);
+      rows.push({key:k, name:p.tname, date:String(p.date || ''), e:null, po:p, paid:null, amount:0, supplier:String(p.supplier || ''), city:String(p.city || ''),
+        lr:'', poNo:String(p.poNo || ''), bora:b.t, boraN:b.n, items:poItems(p)});
+    });
+    return rows;
+  }
+  function trGroup(rows){
+    var g = {};
+    rows.forEach(function(r){
+      var o = g[r.key] || (g[r.key] = {key:r.key, name:r.name, rows:[], n:0, bora:0, amt:0, pend:0, pendN:0, paid:0, last:'', first:''});
+      o.rows.push(r); o.n++; o.bora += r.boraN; o.amt += r.amount;
+      if(r.e){ if(r.paid) o.paid += r.amount; else { o.pend += r.amount; o.pendN++; if(r.date && (!o.oldPend || r.date < o.oldPend)) o.oldPend = r.date; } }
+      if(!o.last || r.date > o.last) o.last = r.date;
+      if(r.date && (!o.first || r.date < o.first)) o.first = r.date;
+    });
+    return Object.keys(g).map(function(k){ return g[k]; }).sort(function(a, b){ return String(b.last).localeCompare(String(a.last)); });
+  }
+  function trAge(d){ if(!d) return 0; var a = String(d).split('-'), b = today().split('-'); return Math.round((new Date(+b[0], +b[1]-1, +b[2]) - new Date(+a[0], +a[1]-1, +a[2])) / 86400000); }
+  function trFiltered(){
+    var q = tKey(window._trQ), mth = window._trMonth;
+    return trRows().filter(function(r){
+      if(mth && r.date.slice(0, 7) !== mth) return false;
+      if(q){ var hay = (r.name+' '+r.supplier+' '+r.city+' '+r.lr).toLowerCase(); if(hay.indexOf(q) < 0) return false; }
+      return true;
+    });
+  }
+  function trSum(a){ return r2(a.reduce(function(s, r){ return s + r.amount; }, 0)); }
+
+  // ---------- shell: dashboard + search ----------
+  function trRender(){
+    var el = document.getElementById('ot-trans-body'); if(!el) return;
+    var adm = isAdmin(), rows = trRows(), t = today(), mk = t.slice(0, 7);
+    var tdy = rows.filter(function(r){ return r.date === t; }), mon = rows.filter(function(r){ return r.date.slice(0, 7) === mk; });
+    var pendT = 0, pendN = 0, oldest = '', all = {}, pendTr = {};
+    rows.forEach(function(r){
+      all[r.key] = 1;
+      if(r.e && !r.paid){ pendT += r.amount; pendN++; pendTr[r.key] = 1; if(!oldest || (r.date && r.date < oldest)) oldest = r.date; }
+    });
+    var cnt = function(a){ var m = {}; a.forEach(function(r){ m[r.key] = 1; }); return Object.keys(m).length; };
+    var kp = function(lbl, val, sub, col){
+      return '<div style="flex:1 1 45%;background:#fff;border:1px solid var(--bdr);border-radius:12px;padding:9px 11px;min-width:0;"><div style="font-size:9px;letter-spacing:1px;color:var(--mu);">'+lbl+'</div>'
+        + '<div style="font-size:20px;font-weight:800;color:'+(col || '#1a237e')+';line-height:1.3;">'+val+'</div><div style="font-size:10.5px;color:var(--mu);">'+sub+'</div></div>';
+    };
+    var k = kp('AAJ KE PARCEL', tdy.length, cnt(tdy)+' transporter'+(adm ? ' \u00b7 '+fmt(trSum(tdy)) : ''), '#24614d');
+    if(adm){
+      k += kp('IS MAHINE FREIGHT', fmt(trSum(mon)), mon.length+' parcel \u00b7 '+cnt(mon)+' transporter', '#1a237e');
+      k += kp('FREIGHT BAAKI', fmt(pendT), pendN+' entry'+(oldest ? ' \u00b7 purani '+dd(oldest) : ''), pendT > 0 ? '#c62828' : '#2e7d32');
+      k += kp('TRANSPORTER', Object.keys(all).length, Object.keys(pendTr).length+' ka baaki', '#6a1b9a');
+    } else {
+      k += kp('IS MAHINE', mon.length, 'parcel \u00b7 '+cnt(mon)+' transporter', '#1a237e');
+      k += kp('TRANSPORTER', Object.keys(all).length, 'total', '#6a1b9a');
+      k += kp('TOTAL PARCEL', rows.length, 'ab tak', '#e65100');
+    }
+    var days = [], mx = 1, i;
+    for(i = 6; i >= 0; i--){ var d = addDays(t, -i), c = rows.filter(function(r){ return r.date === d; }); days.push({d:d, n:c.length}); if(c.length > mx) mx = c.length; }
+    var bars = days.map(function(x){
+      return '<div style="flex:1;text-align:center;min-width:0;"><div style="font-size:10px;font-weight:700;color:#1a237e;height:13px;">'+(x.n || '')+'</div>'
+        + '<div style="height:46px;display:flex;align-items:flex-end;justify-content:center;"><div style="width:70%;max-width:24px;border-radius:5px 5px 2px 2px;background:'+(x.d === t ? '#c9a84c' : '#24614d')+';height:'+(x.n ? Math.max(4, Math.round(x.n / mx * 46)) : 2)+'px;opacity:'+(x.n ? 1 : .25)+';"></div></div>'
+        + '<div style="font-size:9px;color:var(--mu);">'+dayName(x.d).slice(0, 3)+'</div><div style="font-size:9px;color:var(--mu);">'+x.d.slice(8)+'</div></div>';
+    }).join('');
+    var top = trGroup(mon).sort(function(a, b){ return adm ? b.amt - a.amt : b.n - a.n; }).slice(0, 3);
+    var topH = top.length ? '<div style="margin-top:10px;border-top:1px dashed var(--bdr);padding-top:8px;"><div style="font-size:9px;letter-spacing:1px;color:var(--mu);margin-bottom:4px;">IS MAHINE TOP TRANSPORTER</div>'
+      + top.map(function(g, ix){
+          return '<div onclick="trPick(\''+trEnc(g.name)+'\')" style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;cursor:pointer;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+(ix + 1)+'. <b>'+escH(g.name)+'</b></span><span style="white-space:nowrap;color:var(--mu);">'+g.n+' parcel'+(adm ? ' \u00b7 <b style="color:#1a237e;">'+fmt(g.amt)+'</b>' : '')+'</span></div>';
+        }).join('')+'</div>' : '';
+    var ms = {}; rows.forEach(function(r){ if(r.date) ms[r.date.slice(0, 7)] = 1; }); ms[mk] = 1;
+    var mOpts = '<option value="">Sab mahine</option>'+Object.keys(ms).sort().reverse().map(function(m){ return '<option value="'+m+'"'+(window._trMonth === m ? ' selected' : '')+'>'+m.slice(5)+'-'+m.slice(0, 4)+'</option>'; }).join('');
+    var tn = window._trMode === 't';
+    el.innerHTML = '<div class="card"><div class="card-body" style="'+FRC+'">'
+      + '<div style="font-size:10px;letter-spacing:1.5px;color:var(--mu);margin-bottom:8px;">&#128202; TRANSPORTER DASHBOARD</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;">'+k+'</div>'
+      + '<div style="margin-top:12px;"><div style="font-size:9px;letter-spacing:1px;color:var(--mu);margin-bottom:2px;">PICHHLE 7 DIN \u2014 KITNE PARCEL AAYE</div><div style="display:flex;gap:4px;">'+bars+'</div></div>'+topH+'</div></div>'
+      + '<div class="card" style="margin-top:10px;"><div class="card-body" style="'+FRC+'">'
+      + '<div class="ot-tabs" style="margin-bottom:8px;"><button class="btn '+(tn ? 'btn-gold' : 'btn-outline')+'" onclick="trMode(\'t\')">&#128667; Transporter-wise</button><button class="btn '+(tn ? 'btn-outline' : 'btn-gold')+'" onclick="trMode(\'d\')">&#128197; Daily-wise</button></div>'
+      + '<div style="display:flex;gap:6px;align-items:center;"><input type="text" id="tr-q" list="tr-names" value="'+escH(window._trQ)+'" placeholder="&#128269; Transporter ka naam search karo" oninput="trSearch(this.value)" autocomplete="off" style="flex:1;min-width:0;padding:10px;border:1px solid var(--bdr);"/>'
+      + '<datalist id="tr-names">'+trNames().map(function(n){ return '<option value="'+escH(n)+'">'; }).join('')+'</datalist>'
+      + (window._trQ ? '<button class="btn btn-outline" style="padding:9px 12px;" onclick="trPick(\'\')">&#10005;</button>' : '')+'</div>'
+      + '<div style="margin-top:6px;display:flex;gap:6px;"><select onchange="trMonthSet(this.value)" style="flex:1;min-width:0;padding:9px;border:1px solid var(--bdr);'+FRC+'">'+mOpts+'</select><button class="btn btn-outline" style="padding:9px 12px;" onclick="trExcel()">&#128196; Excel</button></div>'
+      + '</div></div><div id="tr-list"></div>';
+    trList();
+  }
+  window.trRender = trRender;
+
+  // ---------- list (search par sirf ye hissa dobara banta hai, taaki typing na ruke) ----------
+  function trList(){
+    var el = document.getElementById('tr-list'); if(!el) return;
+    var q = tKey(window._trQ), mth = window._trMonth;
+    var rows = trRows().filter(function(r){
+      if(mth && r.date.slice(0, 7) !== mth) return false;
+      if(q){ var hay = (r.name+' '+r.supplier+' '+r.city+' '+r.lr).toLowerCase(); if(hay.indexOf(q) < 0) return false; }
+      return true;
+    });
+    if(!rows.length){
+      el.innerHTML = '<div style="text-align:center;padding:26px 10px;color:var(--mu);font-size:12.5px;'+FRC+'">'+(q ? 'Is naam ka koi transporter nahi mila.' : 'Abhi koi transporter entry nahi hai.<br>Parcel Details me <b>Transporter ka Naam</b> bharte hi yaha list ban jaayegi.')+'</div>';
+      return;
+    }
+    el.innerHTML = window._trMode === 'd' ? trDaily(rows) : trByT(rows, q);
+  }
+  function trByT(rows, q){
+    var G = trGroup(rows), single = !!q && G.length === 1;
+    window._trAuto = single ? G[0].key : '';
+    return G.map(function(g){
+      var open = window._trOpen[g.key] !== undefined ? window._trOpen[g.key] : single;
+      return trCard(g, open);
+    }).join('');
+  }
+  function trCard(g, open){
+    var adm = isAdmin(), kEnc = trEnc(g.key);
+    var col = adm ? (g.pend > 0 ? '#c62828' : '#2e7d32') : '#1a237e';
+    var h = '<div class="card" style="margin-top:10px;border-left:4px solid '+col+';"><div class="card-body" style="'+FRC+'">'
+      + '<div onclick="trToggle(\''+kEnc+'\')" style="display:flex;justify-content:space-between;gap:8px;cursor:pointer;">'
+      + '<div style="min-width:0;"><div style="font-size:15px;font-weight:800;">&#128667; '+escH(g.name)+' <span style="font-size:10px;color:var(--mu);">'+(open ? '&#9650;' : '&#9660;')+'</span></div>'
+      + '<div style="font-size:11px;color:var(--mu);margin-top:2px;">'+g.n+' parcel'+(g.bora ? ' \u00b7 '+g.bora+' bora/peti' : '')+'<br>Last: '+dd(g.last)+(adm && g.bora > 0 && g.amt > 0 ? ' \u00b7 avg '+fmt(g.amt / g.bora)+'/bora' : '')+'</div></div>'
+      + (adm ? '<div style="text-align:right;"><div style="font-size:9px;letter-spacing:1px;color:var(--mu);">TOTAL FREIGHT</div><div style="font-size:18px;font-weight:800;">'+fmt(g.amt)+'</div>'
+          + (g.pend > 0 ? '<div style="font-size:11px;font-weight:700;color:#c62828;">'+fmt(g.pend)+' baaki'+(trAge(g.oldPend) >= 7 ? '<br>'+trAge(g.oldPend)+' din purana' : '')+'</div>' : (g.amt > 0 ? '<div style="font-size:11px;font-weight:700;color:#2e7d32;">sab paid</div>' : '')) + '</div>' : '')
+      + '</div>';
+    if(open){
+      var rs = g.rows.slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); }), lim = window._trRowLim;
+      h += '<div style="margin-top:10px;border-top:1px solid var(--bdr);padding-top:8px;">';
+      h += '<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--mu);margin-bottom:6px;"><span>Pehla: <b>'+dd(g.first)+'</b></span><span>\u00b7 Last: <b>'+dd(g.last)+'</b></span>'
+        + (adm ? '<span>\u00b7 Paid: <b style="color:#2e7d32;">'+fmt(g.paid)+'</b></span>' : '')+'</div>';
+      if(adm){
+        h += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">'
+          + (g.pendN ? '<button class="btn btn-gold" style="padding:7px 12px;" onclick="frSettle(\''+kEnc+'\')">&#128179; Settle / Pay</button>' : '')
+          + (g.pendN ? '<button class="btn btn-outline" style="padding:7px 10px;" onclick="trWA(\''+kEnc+'\')">&#128172; WhatsApp</button>' : '')
+          + '<button class="btn btn-outline" style="padding:7px 10px;" onclick="frOpenEntry(null,null,\''+kEnc+'\')">&#10133; Freight Entry</button></div>';
+      }
+      rs.slice(0, lim).forEach(function(r){ h += trRowHtml(r, false); });
+      if(rs.length > lim) h += '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="trMore()">Aur dikhao ('+(rs.length - lim)+')</button>';
+      h += '</div>';
+    }
+    return h + '</div></div>';
+  }
+  function trRowHtml(r, daily){
+    var adm = isAdmin();
+    var l1 = daily ? '<a href="javascript:void(0)" onclick="trPick(\''+trEnc(r.name)+'\')" style="color:#1a237e;font-weight:800;">&#128667; '+escH(r.name)+'</a>'
+                   : '<b>'+dd(r.date)+'</b> <span style="color:var(--mu);">'+dayName(r.date).slice(0, 3)+'</span>';
+    l1 += (r.supplier ? ' \u00b7 '+escH(r.supplier) : '')+(r.city ? ' \u00b7 '+escH(r.city) : '');
+    var l2 = [r.bora, r.items, r.lr ? 'LR '+r.lr : ''].filter(Boolean).map(function(x){ return escH(String(x)); }).join(' \u00b7 ');
+    var right = '';
+    if(adm){
+      var act = '';
+      if(r.po && (!r.e || (r.e.src === 'parcel' && !r.paid))) act = '<a href="javascript:void(0)" onclick="otOpenNew('+r.po.id+')" style="color:#1565c0;">&#9999;&#65039;'+(r.e ? '' : ' + Freight')+'</a>';
+      else if(r.e && !r.paid) act = '<a href="javascript:void(0)" onclick="frOpenEntry(null,'+r.e.id+')" style="color:#1565c0;">&#9999;&#65039;</a>';
+      right = '<div style="text-align:right;white-space:nowrap;"><div style="font-size:13px;font-weight:800;">'+(r.e ? fmt(r.amount) : '\u2014')+'</div>'
+        + (r.e ? (r.paid ? '<div style="font-size:9px;font-weight:700;color:#fff;background:#2e7d32;padding:2px 7px;border-radius:8px;display:inline-block;">PAID '+escH(r.paid.no || '')+'</div>'
+                         : '<div style="font-size:9px;font-weight:700;color:#fff;background:#c62828;padding:2px 7px;border-radius:8px;display:inline-block;">PENDING</div>')
+                 : '<div style="font-size:9px;font-weight:700;color:#555;background:#eee;padding:2px 7px;border-radius:8px;display:inline-block;">FREIGHT NAHI</div>')
+        + (act ? '<div style="margin-top:3px;font-size:11px;">'+act+'</div>' : '')+'</div>';
+    }
+    return '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px dashed var(--bdr);"><div style="min-width:0;"><div style="font-size:12px;">'+l1+'</div>'
+      + (l2 ? '<div style="font-size:11px;color:var(--mu);">'+l2+'</div>' : '')+'</div>'+right+'</div>';
+  }
+  function trDaily(rows){
+    var adm = isAdmin(), D = {}, h = '';
+    rows.forEach(function(r){ var d = r.date || '-'; (D[d] = D[d] || []).push(r); });
+    var ds = Object.keys(D).sort().reverse(), lim = window._trDayLim;
+    ds.slice(0, lim).forEach(function(d){
+      var a = D[d], tn = {}; a.forEach(function(r){ tn[r.key] = 1; });
+      h += '<div class="card" style="margin-top:10px;"><div class="card-body" style="'+FRC+'">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div><div style="font-size:14px;font-weight:800;">&#128197; '+dd(d)+' <span style="font-size:11px;font-weight:400;color:var(--mu);">'+dayName(d)+'</span></div>'
+        + '<div style="font-size:11px;color:var(--mu);">'+a.length+' parcel \u00b7 '+Object.keys(tn).length+' transporter</div></div>'
+        + (adm ? '<div style="font-size:17px;font-weight:800;">'+fmt(trSum(a))+'</div>' : '')+'</div>'
+        + '<div style="margin-top:6px;border-top:1px solid var(--bdr);">'+a.map(function(r){ return trRowHtml(r, true); }).join('')+'</div></div></div>';
+    });
+    if(ds.length > lim) h += '<button class="btn btn-outline btn-full" style="margin-top:10px;" onclick="trMoreDays()">Aur din dikhao ('+(ds.length - lim)+')</button>';
+    return h;
+  }
+
+  // ---------- handlers ----------
+  var _trTimer = null;
+  window.trSearch = function(v){
+    window._trQ = v || ''; window._trOpen = {};
+    clearTimeout(_trTimer); _trTimer = setTimeout(function(){ trList(); }, 150);
+  };
+  window.trPick = function(enc){
+    window._trQ = enc ? decodeURIComponent(enc) : ''; window._trMode = 't'; window._trOpen = {}; trRender();
+    try{ var i = document.getElementById('tr-q'); if(i && i.scrollIntoView) i.scrollIntoView({block:'center'}); }catch(e){}
+  };
+  window.trMode = function(m){ window._trMode = m; window._trRowLim = 30; window._trDayLim = 10; trRender(); };
+  window.trMonthSet = function(v){ window._trMonth = v || ''; window._trOpen = {}; trList(); };
+  window.trToggle = function(enc){
+    var key = decodeURIComponent(enc), cur = window._trOpen[key] !== undefined ? window._trOpen[key] : (window._trAuto === key);
+    window._trOpen[key] = !cur; trList();
+  };
+  window.trWA = function(enc){
+    if(!isAdmin()) return;
+    var key = decodeURIComponent(enc), g = trGroup(trRows().filter(function(r){ return r.key === key; }))[0]; if(!g) return;
+    var pend = g.rows.filter(function(r){ return r.e && !r.paid; }).sort(function(a, b){ return String(a.date).localeCompare(String(b.date)); });
+    if(!pend.length){ showToast('Is transporter ka freight baaki nahi'); return; }
+    var m = '*Freight Statement \u2014 '+g.name+'*\n'+dd(today())+'\n\n', tot = 0;
+    pend.forEach(function(r, i){ tot += r.amount; m += (i + 1)+'. '+dd(r.date)+' \u00b7 '+r.supplier+(r.city ? ' ('+r.city+')' : '')+(r.bora ? ' \u00b7 '+r.bora : '')+' \u2014 '+fmt(r.amount)+'\n'; });
+    m += '\n*Total baaki: '+fmt(tot)+'* ('+pend.length+' parcel)';
+    window.open('https://wa.me/?text='+encodeURIComponent(m), '_blank');
+  };
+  window.trExcel = function(){
+    if(typeof XLSX === 'undefined'){ showToast('Excel library load nahi hui'); return; }
+    var adm = isAdmin(), rows = trFiltered().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); });
+    if(!rows.length){ showToast('Export ke liye koi entry nahi'); return; }
+    var head = ['Date','Transporter','Supplier','City','Bora/Peti','Items','LR'].concat(adm ? ['Freight','Status','Payment No'] : []);
+    var data = [head].concat(rows.map(function(r){
+      var base = [r.date, r.name, r.supplier, r.city, r.bora, r.items, r.lr];
+      return adm ? base.concat([r.e ? r.amount : '', r.e ? (r.paid ? 'PAID' : 'PENDING') : 'FREIGHT NAHI', r.paid ? (r.paid.no || '') : '']) : base;
+    }));
+    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), 'Transporter');
+    XLSX.writeFile(wb, 'Transporter_'+today()+'.xlsx'); showToast('Excel download ho gaya');
+  };
+  window.trMore = function(){ window._trRowLim += 30; trList(); };
+  window.trMoreDays = function(){ window._trDayLim += 10; trList(); };
+
   // ---------- MODAL ----------
   function modal(html){
     closeModal();
@@ -21983,11 +22287,11 @@ function _odReset(){
     return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
   }
   function metaLine(po){
-    if(!po.city && !po.transport) return '';
-    return '<div style="font-size:12px;margin-top:3px;">'+(po.city?'\ud83d\udccd <b>'+escH(po.city)+'</b>':'')+(po.city&&po.transport?' &nbsp;\u00b7&nbsp; ':'')+(po.transport?(T_ICON[po.transport]||'')+' '+escH(po.transport):'')+'</div>';
+    if(!po.city && !po.transport && !po.tname) return '';
+    return '<div style="font-size:12px;margin-top:3px;">'+(po.city?'\ud83d\udccd <b>'+escH(po.city)+'</b>':'')+(po.city&&po.transport?' &nbsp;\u00b7&nbsp; ':'')+(po.transport?(T_ICON[po.transport]||'')+' '+escH(po.transport):'')+(po.tname?'<div style="margin-top:2px;">\ud83d\ude9a <b>'+escH(po.tname)+'</b></div>':'')+'</div>';
   }
   var LBL = 'font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--mu);margin-bottom:2px;';
-  function unitOpts(sel){ return ['Bora','Peti'].concat(UNITS.filter(function(u){ return u!=='Bora' && u!=='Peti'; })).map(function(u){ return '<option'+(sel===u?' selected':'')+'>'+u+'</option>'; }).join(''); }
+  function unitOpts(sel){ var _ul = ['Bora','Peti'].concat(UNITS.filter(function(u){ return u!=='Bora' && u!=='Peti'; })); if(sel && _ul.indexOf(sel) < 0) _ul.push(sel); return _ul.map(function(u){ return '<option'+(sel===u?' selected':'')+'>'+u+'</option>'; }).join(''); }
   function itemRow(l, first){
     l = l || {};
     return '<div class="ot-line" data-lid="'+escH(l.lid||'')+'" style="display:flex;gap:6px;align-items:flex-end;margin-bottom:6px;">'
@@ -22078,6 +22382,7 @@ function _odReset(){
       + '<label style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--mu);">Bora / Peti ke hisaab se maal (ek Bora me 1, 2 ya 3 item ho sakte hain)</label>'
       + '<div id="ot-lines" style="margin-top:6px;">'+blocks.map(blockHtml).join('')+'</div>'
       + '<button class="btn btn-outline" style="margin-bottom:10px;" onclick="otAddBlock()">\u2795 Naya Bora / Peti jodo</button>'
+      + trFormFields(po)
       + '<div class="ig"><label>Note (optional)</label><input type="text" id="ot-f-note" value="'+escH(po?po.notes||'':'')+'" placeholder="Jaise: gaadi no / LR no / bill no"/></div>'
       + '<div style="display:flex;gap:8px;"><button class="btn btn-outline" style="flex:1;" onclick="otCloseModal()">Cancel</button><button class="btn btn-gold" style="flex:2;" onclick="otSaveNew('+(po?po.id:'null')+')">'+(po?'Update Karo':'Save Karo')+'</button></div>');
     setHint();
@@ -22117,15 +22422,24 @@ function _odReset(){
     if(bad){ showToast('\u26a0\ufe0f Har Bora/Peti ki qty (0 se zyada) aur har item ka naam likhein'); return; }
     if(noPcs){ showToast('\u26a0\ufe0f Har product ki Quantity (Nos) likhein'); return; }
     if(!lines.length){ showToast('\u26a0\ufe0f Kam se kam ek product daalein'); return; }
+    var _wasEdit = !!po;
+    var tnV = ((document.getElementById('ot-f-tname')||{}).value || '').trim().replace(/\s+/g,' ');
+    var frEl = document.getElementById('ot-f-fr');
+    if(frEl && !frEl.disabled){
+      if(num(frEl.value) < 0){ showToast('\u26a0\ufe0f Freight sahi likhein'); return; }
+      if(num(frEl.value) > 0 && !tnV){ showToast('\u26a0\ufe0f Freight ke saath Transporter ka naam bhi likhein'); return; }
+    }
     if(po){
       var keep = {}; lines.forEach(function(l){ keep[l.lid] = 1; });
       var lost = (po.lines||[]).filter(function(l){ return !keep[l.lid] && recs().some(function(r){ return String(r.poId)===String(po.id) && r.lid===l.lid; }); });
       if(lost.length){ showToast('\u26a0\ufe0f "'+lost[0].item+'" me maal receive ho chuka hai, ise hata nahi sakte'); return; }
       po.supplier = sup; po.city = city; po.transport = trans; po.date = date; if(po.expected !== exp) delete po.origExpected; po.expected = exp; po.notes = note; po.lines = lines; po.editedAt = new Date().toISOString();
     } else {
-      pos().unshift({id:uid(), poNo:nextPoNo(), date:date, expected:exp, supplier:sup, city:city, transport:trans, notes:note, lines:lines, closed:false, createdBy:CURRENT_ROLE, createdAt:new Date().toISOString()});
+      po = {id:uid(), poNo:nextPoNo(), date:date, expected:exp, supplier:sup, city:city, transport:trans, notes:note, lines:lines, closed:false, createdBy:CURRENT_ROLE, createdAt:new Date().toISOString()};
+      pos().unshift(po);
     }
-    saveAll(); closeModal(); renderOrderTrack(); showToast(po ? '\u2705 Order update ho gaya' : '\u2705 Parcel save ho gaya \u2014 Manager aur Admin ko dikhega');
+    try{ trApplyForm(po, tnV); }catch(e){ console.error('transporter save', e); }
+    saveAll(); closeModal(); renderOrderTrack(); showToast(_wasEdit ? '\u2705 Order update ho gaya' : '\u2705 Parcel save ho gaya \u2014 Manager aur Admin ko dikhega');
   };
 
   // ---------- RECEIVE ----------
@@ -22244,6 +22558,7 @@ function _odReset(){
     if(!confirm('"'+(po.supplier||'Ye')+'" ka order delete karein?'+(n?'\n\nIs order ki '+n+' receiving entries bhi delete ho jayengi.':''))) return;
     purchaseOrders = pos().filter(function(p){ return String(p.id)!==String(id); });
     poReceipts = recs().filter(function(r){ return String(r.poId)!==String(id); });
+    try{ var _pmx = frPaidMap(); freightRecs = frecs().filter(function(r){ return !(r && r.kind === 'fe' && r.src === 'parcel' && String(r.poId) === String(id) && !_pmx[String(r.id)]); }); frSave(); }catch(e){}
     saveAll(); renderOrderTrack(); showToast('Order delete ho gaya');
   };
   window.otDelReceipt = function(rid){
