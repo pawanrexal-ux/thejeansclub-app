@@ -1178,6 +1178,7 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
       <div class="nav-sec">Collections &#128178;</div>
       <div class="nav-item" onclick="navTo('payments',this)"><span class="nav-icon">&#128179;</span>Payments Ledger</div>
       <div class="nav-item" onclick="navTo('pending',this)"><span class="nav-icon">&#9203;</span>Pending Dues</div>
+      <div class="nav-item" onclick="navTo('custledger',this)"><span class="nav-icon">&#128210;</span>Customer Ledger</div>
       <div class="nav-item" onclick="navTo('creditlimit',this)"><span class="nav-icon">&#128274;</span>Credit Limits</div>
       <div class="nav-sec">Purchase</div>
       <div class="nav-item" onclick="navTo('ordertrack',this)"><span class="nav-icon">&#128230;</span>Order Tracking <span id="ot-badge" style="display:none;margin-left:6px;background:#c62828;color:#fff;font-size:10px;padding:1px 7px;border-radius:9px;"></span></div>
@@ -2315,6 +2316,25 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
       </div>
 
       <!-- ADD EXPENSE -->
+      <div class="page" id="page-custledger">
+        <div id="cl-list-view">
+          <div class="card">
+            <div class="card-head"><div class="card-icon">&#128210;</div><div class="card-title">Customer Ledger</div></div>
+            <div class="card-body">
+              <input type="text" id="cl-search" placeholder="&#128269; Customer ka naam / phone search..." oninput="renderCustLedgerList()" autocomplete="off" style="width:100%;font-family:Arial,sans-serif;"/>
+              <select id="cl-sort" onchange="renderCustLedgerList()" style="width:100%;margin-top:8px;font-family:Arial,sans-serif;">
+                <option value="bal">Sabse zyada baaki pehle</option>
+                <option value="last">Latest entry pehle</option>
+                <option value="az">A &ndash; Z</option>
+              </select>
+              <div id="cl-sum"></div>
+            </div>
+          </div>
+          <div id="cl-list"></div>
+        </div>
+        <div id="cl-led-view" style="display:none;"></div>
+      </div>
+
       <div class="page" id="page-acctledger">
         <div class="card">
           <div class="card-head"><div class="card-icon">&#127974;</div><div class="card-title">Account Ledger (UPI / Bank)</div></div>
@@ -6479,6 +6499,7 @@ function openCustHist(name){
       +'</div>';
   });
 
+  if(CURRENT_ROLE === 'admin') html = '<div style="padding:10px 16px;border-bottom:1px solid var(--bdr);background:#fffdf5;"><button class="btn btn-gold" style="width:100%;padding:10px;font-size:12px;" onclick="closeCustHist();openCustLedger(\''+_clEnc(name)+'\')">&#128210; Poori Ledger dekho</button></div>' + html;
   document.getElementById('custHistList').innerHTML = html;
   document.getElementById('custHistModal').classList.add('show');
 }
@@ -6559,7 +6580,7 @@ function staffCanAccess(page){
   // Settings always blocked for staff
   if(page === 'settings') return false;
   // pnl, profitreport, editlog, loginlog, supplierpay, suppaypreview always blocked for staff
-  if(page === 'pnl' || page === 'profitreport' || page === 'editlog' || page === 'loginlog' || page === 'acctledger' || page === 'creditlimit') return false;
+  if(page === 'pnl' || page === 'profitreport' || page === 'editlog' || page === 'loginlog' || page === 'acctledger' || page === 'creditlimit' || page === 'custledger') return false;
   if(page === 'supplierpay' || page === 'suppaypreview' || page === 'supplierpending' || page === 'supplierhistory') return false;
   return STAFF_PERMISSIONS[page] !== false; // default allow if not in defs
 }
@@ -7367,7 +7388,7 @@ function navTo(page, el, mi){
   if(pg) pg.classList.add('active');
   if(el) el.classList.add('active');
   currentPage = page;
-  var titles = {ordertrack:'Order Tracking', creditlimit:'Customer Credit Limits', acctledger:'Account Ledger', dashboard:'Dashboard', packing:'Packing Queue', invoice:'New Invoice', preview:'Invoice Preview', history:'Invoice History', returns:'Return / Exchange', payments:'Payments Ledger', inventory:'Stock Manager', invreport:'Inventory Report', lowlist:'Low Item List', deadstock:'Dead Stock', costing:'Cost Calculator', salesreport:'Sales Report', settings:'Settings', purchases:'Purchase Dashboard', purchaselist:'Purchase Records', supplierpay:'Pay Supplier', supplierpending:'Supplier Pending / Advance', supplierhistory:'Supplier History', suppaypreview:'Supplier Receipt Preview', pending:'Pending Dues', pendingreceipts:'Payment Receipts', pendingnew:'New Payment Receipt', pendingpreview:'Receipt Preview', expenses:'Expense Dashboard', expenselist:'Expense Records', expensenew:'Add Expense', pnl:'P&L Dashboard', editlog:'Edit Audit Log', retexpreview:'Return/Exchange Receipt'};
+  var titles = {custledger:'Customer Ledger', ordertrack:'Order Tracking', creditlimit:'Customer Credit Limits', acctledger:'Account Ledger', dashboard:'Dashboard', packing:'Packing Queue', invoice:'New Invoice', preview:'Invoice Preview', history:'Invoice History', returns:'Return / Exchange', payments:'Payments Ledger', inventory:'Stock Manager', invreport:'Inventory Report', lowlist:'Low Item List', deadstock:'Dead Stock', costing:'Cost Calculator', salesreport:'Sales Report', settings:'Settings', purchases:'Purchase Dashboard', purchaselist:'Purchase Records', supplierpay:'Pay Supplier', supplierpending:'Supplier Pending / Advance', supplierhistory:'Supplier History', suppaypreview:'Supplier Receipt Preview', pending:'Pending Dues', pendingreceipts:'Payment Receipts', pendingnew:'New Payment Receipt', pendingpreview:'Receipt Preview', expenses:'Expense Dashboard', expenselist:'Expense Records', expensenew:'Add Expense', pnl:'P&L Dashboard', editlog:'Edit Audit Log', retexpreview:'Return/Exchange Receipt'};
   var ht = document.getElementById('headerTitle'); if(ht) ht.textContent = titles[page] || page;
   var bb = document.getElementById('backBtn'); if(bb) bb.style.display = pageHistory.length > 0 ? 'flex' : 'none';
   if(page==='invoice'){
@@ -7393,6 +7414,7 @@ function navTo(page, el, mi){
   if(page==='settings') { try{ dsLoadMinQty(); pullDsConfig().catch(function(){}); }catch(e){} loadSettings(); setTimeout(function(){ checkStorageHealth(); updateBackupLabel(); updateDataWindowLabel(); }, 100); }
 
   if(page==='acctledger') ensureFullDataLoaded(renderAcctLedger);
+  if(page==='custledger') ensureFullDataLoaded(function(){ if(currentPage!=='custledger') return; renderCustLedgerPage(); });
   if(page==='creditlimit') ensureFullDataLoaded(renderCreditLimits);
   if(page==='ordertrack') ensureFullDataLoaded(renderOrderTrack);
   if(page==='purchases') ensureFullDataLoaded(renderPurchaseDashboard);
@@ -17926,6 +17948,315 @@ function renderSupLedger(){
     +'Hisaab: Opening '+escH(openTxt)+' + Purchase '+fmt(tBill)+' &minus; Paid '+fmt(tPaid)+' = <b style="color:'+closeColor+';">'+closeTxt+'</b></div>';
   box.innerHTML = html;
   box.scrollTop = 0;
+}
+
+// ===== CUSTOMER LEDGER (supplier ledger jaisa) =====
+// Har customer ki ledger: Invoice (Sale) + Received (invoice ke waqt mila paisa + baad ki payment receipts) + running Balance.
+// Balance > 0 = Baaki (customer ko dena hai), Balance < 0 = Advance (customer ka jama paisa).
+// Closing hamesha Pending Dues wale hisaab (invoice total - paid) se match karta hai.
+var _cl = {key:'', name:'', preset:'all', from:'', to:''};
+function _clKey(n){ return String(n||'').toLowerCase().replace(/\s+/g,' ').trim(); }
+function _clR(n){ return Math.round((n||0)*100)/100; }
+function _clEff(inv){ return inv.paidAmount!=null ? (parseFloat(inv.paidAmount)||0) : (inv.payStatus==='Paid' ? (parseFloat(inv.total)||0) : 0); }
+function _clEnc(s){ return encodeURIComponent(String(s||'')).replace(/'/g,'%27'); }
+
+function _clBuild(){
+  var map = {}, owner = {};
+  var get = function(name){ var k = _clKey(name); if(!k) return null; return map[k] || (map[k] = {key:k, name:String(name).trim(), phone:'', invs:[], rcpts:[], rets:[]}); };
+  (invoices||[]).forEach(function(i){ var c = get(i.custName); if(!c) return; c.invs.push(i); if(i.custPhone && !c.phone) c.phone = i.custPhone; if(i.invNo) owner[i.invNo] = c.key; });
+  (pendingPayments||[]).forEach(function(r){
+    var k = (r.invNo && owner[r.invNo]) ? owner[r.invNo] : _clKey(r.custName); if(!k) return;
+    var c = map[k] || get(r.custName); if(c) c.rcpts.push(r);
+  });
+  (returns||[]).forEach(function(r){
+    var k = (r.invNo && owner[r.invNo]) ? owner[r.invNo] : _clKey(r.custName);
+    if(k && map[k]) map[k].rets.push(r);
+  });
+  (savedCustomers||[]).forEach(function(c){ var m = map[_clKey(c.name)]; if(m && c.phone) m.phone = c.phone; });
+  return map;
+}
+function _clEntriesOf(c){
+  var rc = {};
+  c.rcpts.forEach(function(r){ if(r.invNo) rc[r.invNo] = (rc[r.invNo]||0) + (parseFloat(r.paidAmt)||0) + (parseFloat(r.discountAmt)||0); });
+  var ev = [];
+  c.invs.forEach(function(i){
+    var tot = parseFloat(i.total)||0, orig = Math.max(0, _clR(_clEff(i) - (rc[i.invNo]||0)));
+    ev.push({t:'I', date:i.invDate||'', id:Number(i.id)||0, o:i, bill:tot, paid:orig});
+  });
+  c.rcpts.forEach(function(r){ ev.push({t:'R', date:r.date||'', id:Number(r.id)||0, o:r, bill:0, paid:(parseFloat(r.paidAmt)||0) + (parseFloat(r.discountAmt)||0)}); });
+  c.rets.forEach(function(r){ ev.push({t:'X', date:r.date||'', id:Number(r.id)||0, o:r, bill:0, paid:0}); });
+  ev.sort(function(a, b){ if(a.date !== b.date) return a.date < b.date ? -1 : 1; return a.id - b.id; });
+  var bal = 0;
+  ev.forEach(function(e){ bal = _clR(bal + e.bill - e.paid); e.bal = bal; });
+  return ev;
+}
+function _clData(){
+  var map = _clBuild(), c = map[_cl.key] || {key:_cl.key, name:_cl.name, phone:'', invs:[], rcpts:[], rets:[]};
+  var rg = _supLedRange(_cl.preset, _cl.from, _cl.to);
+  var all = _clEntriesOf(c), opening = 0;
+  if(rg.from) all.forEach(function(e){ if(e.date < rg.from) opening = _clR(opening + e.bill - e.paid); });
+  var rows = all.filter(function(e){ return (!rg.from || e.date >= rg.from) && (!rg.to || e.date <= rg.to); });
+  var tBill = 0, tPaid = 0, nInv = 0;
+  rows.forEach(function(e){ tBill += e.bill; tPaid += e.paid; if(e.t === 'I') nInv++; });
+  tBill = _clR(tBill); tPaid = _clR(tPaid);
+  var label;
+  if(!rg.from && !rg.to) label = 'Sabhi records (All Time)';
+  else if(rg.from && rg.to) label = _supFmtD(rg.from)+' se '+_supFmtD(rg.to);
+  else if(rg.from) label = _supFmtD(rg.from)+' se aage'; else label = _supFmtD(rg.to)+' tak';
+  return {name:c.name || _cl.name, phone:c.phone || '', rg:rg, rows:rows, opening:opening, tBill:tBill, tPaid:tPaid, nInv:nInv, closing:_clR(opening + tBill - tPaid), label:label};
+}
+function _clItemsTxt(inv){
+  var a = (inv.items||[]).filter(function(it){ return (it.qty||0) > 0; }).map(function(it){ return String(it.name||'')+' \u00d7'+it.qty; });
+  return a.length > 3 ? a.slice(0, 3).join(', ')+' +'+(a.length-3)+' aur' : a.join(', ');
+}
+
+// ---------- page: customer list ----------
+function renderCustLedgerPage(){
+  var lv = document.getElementById('cl-list-view'), dv = document.getElementById('cl-led-view'); if(!lv || !dv) return;
+  if(_cl.key){ lv.style.display = 'none'; dv.style.display = ''; renderCustLedger(); }
+  else { dv.style.display = 'none'; lv.style.display = ''; renderCustLedgerList(); }
+}
+function renderCustLedgerList(){
+  var box = document.getElementById('cl-list'); if(!box) return;
+  var map = _clBuild(), q = String((document.getElementById('cl-search')||{}).value||'').toLowerCase().trim();
+  var sort = (document.getElementById('cl-sort')||{}).value || 'bal';
+  var list = Object.keys(map).map(function(k){
+    var c = map[k], ev = _clEntriesOf(c), last = '';
+    ev.forEach(function(e){ if(e.date > last) last = e.date; });
+    return {c:c, bal:ev.length ? ev[ev.length-1].bal : 0, last:last, n:c.invs.length};
+  });
+  var totDue = 0, nDue = 0;
+  list.forEach(function(x){ if(x.bal > 0.004){ totDue += x.bal; nDue++; } });
+  var sm = document.getElementById('cl-sum');
+  if(sm) sm.innerHTML = '<div style="display:flex;gap:8px;margin-top:10px;font-family:Arial,sans-serif;">'
+    +'<div style="flex:1;background:var(--ow);border:1px solid var(--bdr);padding:8px;text-align:center;"><div style="font-size:10px;letter-spacing:1px;color:var(--mu);font-weight:700;">CUSTOMERS</div><div style="font-size:18px;font-weight:700;color:var(--gd);">'+list.length+'</div></div>'
+    +'<div style="flex:1;background:#fff3e0;border:1px solid #ffd4a0;padding:8px;text-align:center;"><div style="font-size:10px;letter-spacing:1px;color:#c45e00;font-weight:700;">TOTAL BAAKI</div><div style="font-size:18px;font-weight:700;color:#c45e00;">'+fmt(totDue)+'</div><div style="font-size:10px;color:var(--mu);">'+nDue+' customer</div></div></div>';
+  if(q) list = list.filter(function(x){ return x.c.name.toLowerCase().indexOf(q) >= 0 || String(x.c.phone||'').indexOf(q) >= 0; });
+  if(sort === 'az') list.sort(function(a, b){ return a.c.name.toLowerCase() < b.c.name.toLowerCase() ? -1 : 1; });
+  else if(sort === 'last') list.sort(function(a, b){ return String(b.last).localeCompare(String(a.last)); });
+  else list.sort(function(a, b){ return b.bal - a.bal; });
+  if(!list.length){ box.innerHTML = '<div style="text-align:center;padding:40px 16px;color:var(--mu);font-family:Arial,sans-serif;">Koi customer nahi mila.</div>'; return; }
+  box.innerHTML = list.slice(0, 200).map(function(x){
+    var b = x.bal, col = b > 0.004 ? '#c45e00' : (b < -0.004 ? '#2e7d32' : '#1e6e3a');
+    var txt = b > 0.004 ? 'Baaki' : (b < -0.004 ? 'Advance' : 'Clear');
+    return '<div onclick="openCustLedger(\''+_clEnc(x.c.name)+'\')" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;margin-top:8px;background:#fff;border:1px solid var(--bdr);border-left:4px solid '+col+';cursor:pointer;">'
+      +'<div style="min-width:0;"><div style="font-family:Arial,sans-serif;font-size:15px;font-weight:700;color:var(--gd);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escH(x.c.name)+'</div>'
+      +'<div style="font-family:Arial,sans-serif;font-size:11.5px;color:var(--mu);margin-top:2px;">'+x.n+' invoice'+(x.c.phone ? ' \u00b7 '+escH(x.c.phone) : '')+(x.last ? ' \u00b7 '+escH(_supFmtD(x.last)) : '')+'</div></div>'
+      +'<div style="text-align:right;flex:0 0 auto;font-family:Arial,sans-serif;"><div style="font-size:16px;font-weight:700;color:'+col+';">'+fmt(Math.abs(b))+'</div><div style="font-size:10px;letter-spacing:.5px;color:'+col+';">'+txt.toUpperCase()+'</div></div></div>';
+  }).join('') + (list.length > 200 ? '<div style="text-align:center;padding:12px;font-size:12px;color:var(--mu);">Pehle 200 dikh rahe hain \u2014 search karein.</div>' : '');
+}
+function openCustLedger(enc){
+  var name = decodeURIComponent(enc);
+  _cl.key = _clKey(name); _cl.name = name; _cl.preset = 'all'; _cl.from = ''; _cl.to = '';
+  if(currentPage === 'custledger') renderCustLedgerPage(); else navTo('custledger', null);
+}
+function clBack(){ _cl.key = ''; renderCustLedgerPage(); window.scrollTo(0, 0); }
+function clPeriod(v){
+  _cl.preset = v;
+  if(v === 'custom' && !_cl.from && !_cl.to){ var r = _supLedRange('month'); _cl.from = r.from; _cl.to = localDateStr(new Date()); }
+  renderCustLedger();
+}
+function clDates(){ _cl.from = (document.getElementById('cl-from')||{}).value || ''; _cl.to = (document.getElementById('cl-to')||{}).value || ''; renderCustLedger(); }
+
+// ---------- page: ledger ----------
+function renderCustLedger(){
+  var box = document.getElementById('cl-led-view'); if(!box) return;
+  var D = _clData(), rows = D.rows, rg = D.rg;
+  var padT = 0; try{ padT = parseFloat(getComputedStyle(document.getElementById('contentArea')).paddingTop) || 0; }catch(_e){}
+  var closeColor = D.closing > 0.004 ? '#c45e00' : (D.closing < -0.004 ? '#2e7d32' : '#1e6e3a');
+  var openTxt = D.opening > 0.004 ? fmt(D.opening)+' Baaki' : (D.opening < -0.004 ? fmt(-D.opening)+' Adv.' : fmt(0));
+  var sc = function(l, v, c, last){ return '<div style="padding:10px 4px;text-align:center;'+(last?'':'border-right:1px solid var(--bdr);')+'"><div style="font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:var(--mu);font-weight:700;margin-bottom:4px;">'+l+'</div><div style="font-size:14.5px;font-weight:700;color:'+c+';font-family:Arial,sans-serif;line-height:1.3;">'+v+'</div></div>'; };
+  var pendHtml = _clPendBlock();
+  var pOpt = function(v, t){ return '<option value="'+v+'"'+(_cl.preset === v ? ' selected' : '')+'>'+t+'</option>'; };
+  var html = '<div class="card" style="margin-bottom:0;"><div class="card-body" style="font-family:Arial,sans-serif;padding:14px;">'
+    +'<div style="display:flex;align-items:center;gap:10px;"><button class="btn btn-outline" style="padding:8px 12px;" onclick="clBack()">&#8592;</button>'
+    +'<div style="min-width:0;flex:1;"><div style="font-size:17px;font-weight:700;color:var(--gd);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escH(D.name)+'</div>'
+    +'<div style="font-size:12px;color:var(--mu);">'+(D.phone ? '&#128222; '+escH(D.phone) : 'Phone nahi')+'</div></div></div>'
+    +'<div style="display:flex;align-items:center;gap:8px;margin-top:12px;"><span style="font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--mu);">&#128197; Period</span>'
+    +'<select onchange="clPeriod(this.value)" style="flex:1;min-width:0;font-size:12px;padding:6px 8px;">'+pOpt('all','Sabhi (All Time)')+pOpt('today','Aaj')+pOpt('week','Last 7 Din')+pOpt('month','Is Mahine')+pOpt('lastmonth','Pichhle Mahine')+pOpt('fy','Is Financial Year (Apr-Mar)')+pOpt('custom','Custom (From - To)')+'</select></div>'
+    +(_cl.preset === 'custom' ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;"><input type="date" id="cl-from" value="'+escH(_cl.from)+'" onchange="clDates()" style="flex:1;min-width:0;font-size:12px;"/><span style="font-size:11px;color:var(--mu);">to</span><input type="date" id="cl-to" value="'+escH(_cl.to)+'" onchange="clDates()" style="flex:1;min-width:0;font-size:12px;"/></div>' : '')
+    +(D.closing > 0.004 ? '<button onclick="clNewReceipt()" style="width:100%;margin-top:10px;padding:11px;border:none;background:#c9a84c;color:#0d2818;font-size:13px;font-weight:700;letter-spacing:.5px;cursor:pointer;border-radius:3px;">&#128176; Naya Payment Receipt (is customer ka)</button>' : '')
+    +'<div style="display:flex;gap:6px;margin-top:10px;">'
+    +'<button onclick="clPDF()" style="flex:1;padding:10px 4px;border:none;background:#b3261e;color:#fff;font-size:12px;font-weight:700;cursor:pointer;border-radius:3px;">&#128196; PDF</button>'
+    +'<button onclick="clExcel()" style="flex:1;padding:10px 4px;border:none;background:#1e6e3a;color:#fff;font-size:12px;font-weight:700;cursor:pointer;border-radius:3px;">&#128202; Excel</button>'
+    +'<button onclick="clWhatsApp()" style="flex:1;padding:10px 4px;border:none;background:#25d366;color:#fff;font-size:12px;font-weight:700;cursor:pointer;border-radius:3px;">&#128172; WhatsApp</button></div></div></div>'
+    +'<div style="position:sticky;top:-'+padT+'px;z-index:6;height:40px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;background:#14213d;color:#fff;font-family:Arial,sans-serif;"><span style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escH(D.name)+'</span><span style="font-size:13px;font-weight:700;white-space:nowrap;color:'+(D.closing > 0.004 ? '#ffb74d' : (D.closing < -0.004 ? '#81c784' : '#a5d6a7'))+';">'+escH(_supBalTxt(D.closing))+'</span></div>'
+    +'<div style="padding:10px 12px;background:#fffdf5;border:1px solid var(--bdr);border-top:none;font-family:Arial,sans-serif;font-size:13px;color:#333;">&#128210; <b>Ledger:</b> '+escH(D.label)+' &nbsp;|&nbsp; '+D.nInv+' invoice, '+rows.length+' entr'+(rows.length===1?'y':'ies')+'</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(4,1fr);background:var(--ow);border:1px solid var(--bdr);border-top:none;">'
+    + sc('Opening', openTxt, D.opening > 0.004 ? '#c45e00' : (D.opening < -0.004 ? '#2e7d32' : 'var(--gd)'))
+    + sc('Sale', fmt(D.tBill), 'var(--gd)') + sc('Received', fmt(D.tPaid), '#5c35b5') + sc('Closing', _supBalTxt(D.closing), closeColor, true) + '</div>' + pendHtml;
+  if(!rows.length && Math.abs(D.opening) < 0.005){
+    box.innerHTML = html + '<div style="text-align:center;padding:40px 16px;color:var(--mu);font-family:Arial,sans-serif;font-size:14px;">Is period me is customer ka koi record nahi mila.</div>'; return;
+  }
+  var th = 'padding:9px 5px;font-size:10px;letter-spacing:.3px;text-transform:uppercase;color:#fff;background:#14213d;font-family:Arial,sans-serif;position:sticky;top:'+(40 - padT)+'px;z-index:5;box-shadow:0 1px 0 #fff;';
+  var td = 'padding:9px 5px;border-bottom:1px solid var(--bdr);font-size:13px;vertical-align:top;';
+  html += '<div style="background:#fff;"><table style="width:100%;border-collapse:collapse;font-family:Arial,sans-serif;"><thead><tr><th style="'+th+'text-align:left;">Details</th><th style="'+th+'text-align:right;">Sale</th><th style="'+th+'text-align:right;">Received</th><th style="'+th+'text-align:right;">Balance</th></tr></thead><tbody>';
+  if(rg.from) html += '<tr style="background:#f4f1ea;"><td style="'+td+'font-weight:700;color:#444;" colspan="3">Opening Balance <span style="font-weight:400;font-size:11px;">('+escH(_supFmtD(rg.from))+' se pehle ka)</span></td><td style="'+td+'text-align:right;">'+_supBalHtml(D.opening)+'</td></tr>';
+  rows.forEach(function(e){
+    var o = e.o;
+    if(e.t === 'I'){
+      var due = Math.max(0, _clR((parseFloat(o.total)||0) - _clEff(o)));
+      var dueLine = due > 0.004 ? '<div style="font-size:11.5px;font-weight:700;color:#c45e00;margin-top:3px;">Is invoice ka baaki: '+fmt(due)+'</div>' : '<div style="font-size:11.5px;font-weight:700;color:#1e6e3a;margin-top:3px;">&#10003; Poora paid</div>';
+      html += '<tr style="background:#fff;"><td style="'+td+'"><div style="font-weight:700;color:var(--gd);font-size:14px;">&#129534; Invoice #'+escH(o.invNo||String(o.id))+'</div>'
+        +'<div style="font-size:11.5px;color:#555;margin-top:2px;">'+escH(_supFmtD(o.date||o.invDate))+(o.payMode ? ' | '+escH(o.payMode) : '')+'</div>'
+        +(_clItemsTxt(o) ? '<div style="font-size:11.5px;color:#666;margin-top:2px;">'+escH(_clItemsTxt(o))+'</div>' : '')
+        +(o.hasReturn ? '<div style="font-size:11px;color:#6a1b9a;margin-top:2px;">&#8617; Return/Exchange adjust ho chuka</div>' : '')
+        + dueLine
+        +'<div style="margin-top:4px;"><button class="btn btn-outline" style="padding:3px 9px;font-size:9px;" onclick="viewInvById('+o.id+')">&#128065; View</button></div></td>'
+        +'<td style="'+td+'text-align:right;font-weight:700;">'+fmt(e.bill)+'</td>'
+        +'<td style="'+td+'text-align:right;color:#5c35b5;">'+(e.paid > 0 ? fmt(e.paid)+'<div style="font-size:9.5px;color:var(--mu);">invoice ke waqt</div>' : '-')+'</td>'
+        +'<td style="'+td+'text-align:right;">'+_supBalHtml(e.bal)+'</td></tr>';
+    } else if(e.t === 'R'){
+      html += '<tr style="background:#f7f4ff;"><td style="'+td+'"><div style="font-weight:700;color:#5c35b5;font-size:14px;">&#128176; Payment Receipt '+escH(o.receiptNo||'')+'</div>'
+        +'<div style="font-size:11.5px;color:#555;margin-top:2px;">'+escH(_supFmtD(o.date))+(o.payMode ? ' | '+escH(o.payMode) : '')+(o.invNo ? ' | Invoice #'+escH(o.invNo) : '')+'</div>'
+        +((o.discountAmt||0) > 0 ? '<div style="font-size:11.5px;color:#d32f2f;margin-top:2px;">Chhoot (discount): '+fmt(o.discountAmt)+'</div>' : '')
+        +(String(o.notes||'').trim() ? '<div style="font-size:11.5px;color:#7a5c12;font-style:italic;margin-top:3px;">&#128221; '+escH(String(o.notes).trim())+'</div>' : '')+'</td>'
+        +'<td style="'+td+'text-align:right;color:var(--mu);">-</td><td style="'+td+'text-align:right;font-weight:700;color:#5c35b5;">'+fmt(e.paid)+'</td><td style="'+td+'text-align:right;">'+_supBalHtml(e.bal)+'</td></tr>';
+    } else {
+      html += '<tr style="background:#faf4ff;"><td style="'+td+'"><div style="font-weight:700;color:#6a1b9a;font-size:14px;">&#8617; '+escH(o.type||'Return')+' '+escH(o.retNo||'')+'</div>'
+        +'<div style="font-size:11.5px;color:#555;margin-top:2px;">'+escH(_supFmtD(o.date))+(o.invNo ? ' | Invoice #'+escH(o.invNo) : '')+'</div>'
+        +'<div style="font-size:11.5px;color:#666;margin-top:2px;">'+escH((o.returnedItems||[]).map(function(r){ return r.name+' \u00d7'+r.qty; }).join(', '))+'</div>'
+        +'<div style="font-size:11px;color:#6a1b9a;margin-top:2px;">Return value '+fmt(o.returnedValue||0)+(o.diffType && o.diffType !== 'None' ? ' | '+escH(o.diffType)+' '+fmt(o.diffAmount||0) : '')+' \u2014 invoice me adjust ho chuka</div></td>'
+        +'<td style="'+td+'text-align:right;color:var(--mu);">-</td><td style="'+td+'text-align:right;color:var(--mu);">-</td><td style="'+td+'text-align:right;">'+_supBalHtml(e.bal)+'</td></tr>';
+    }
+  });
+  var tf = 'padding:10px 5px;font-size:13.5px;font-weight:800;background:#efe9d8;border-top:2px solid #14213d;';
+  html += '<tr><td style="'+tf+'">TOTAL</td><td style="'+tf+'text-align:right;">'+fmt(D.tBill)+'</td><td style="'+tf+'text-align:right;color:#5c35b5;">'+fmt(D.tPaid)+'</td><td style="'+tf+'text-align:right;">'+_supBalHtml(D.closing, true)+'</td></tr></tbody></table></div>'
+    +'<div style="padding:12px;font-family:Arial,sans-serif;font-size:13px;color:#333;text-align:center;line-height:1.7;background:#fafafa;border:1px solid var(--bdr);border-top:none;">Hisaab: Opening '+escH(openTxt)+' + Sale '+fmt(D.tBill)+' &minus; Received '+fmt(D.tPaid)+' = <b style="color:'+closeColor+';">'+_supBalTxt(D.closing)+'</b></div>';
+  box.innerHTML = html;
+}
+
+// ---------- 2) abhi baaki invoices (all-time, period se alag) ----------
+function _clDaysAgo(d){
+  if(!d) return 0; var a = String(d).split('-'), n = new Date();
+  return Math.max(0, Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(+a[0], +a[1]-1, +a[2])) / 86400000));
+}
+function _clPendInvs(){
+  var c = _clBuild()[_cl.key]; if(!c) return [];
+  return c.invs.map(function(i){ var tot = parseFloat(i.total)||0, paid = _clEff(i); return {inv:i, tot:tot, paid:paid, due:_clR(tot - paid), age:_clDaysAgo(i.invDate)}; })
+    .filter(function(x){ return x.due > 0.004; }).sort(function(a, b){ return String(a.inv.invDate||'').localeCompare(String(b.inv.invDate||'')); });
+}
+function _clPendBlock(){
+  var L = _clPendInvs(); if(!L.length) return '';
+  var tot = _clR(L.reduce(function(s, x){ return s + x.due; }, 0)), oldest = L[0].age;
+  var h = '<div style="background:#fff8ef;border:1px solid #ffd4a0;border-top:none;font-family:Arial,sans-serif;">'
+    +'<div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;"><div><div style="font-size:13px;font-weight:700;color:#c45e00;">&#9203; Abhi baaki invoices ('+L.length+')</div>'
+    +'<div style="font-size:11px;color:#777;margin-top:1px;">Sabse purani '+oldest+' din se</div></div><div style="font-size:17px;font-weight:800;color:#c45e00;">'+fmt(tot)+'</div></div>';
+  L.forEach(function(x){
+    var ac = x.age >= 60 ? '#b3261e' : (x.age >= 30 ? '#c45e00' : '#777');
+    h += '<div onclick="viewInvById('+x.inv.id+')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-top:1px dashed #ffd4a0;cursor:pointer;">'
+      +'<div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--gd);">#'+escH(x.inv.invNo||String(x.inv.id))+' <span style="font-size:11px;font-weight:700;color:'+ac+';">&middot; '+x.age+' din</span></div>'
+      +'<div style="font-size:11px;color:#777;margin-top:1px;">'+escH(_supFmtD(x.inv.invDate))+' | Total '+fmt(x.tot)+(x.paid > 0 ? ' | Mila '+fmt(x.paid) : '')+'</div></div>'
+      +'<div style="text-align:right;flex:0 0 auto;"><div style="font-size:15px;font-weight:800;color:#c45e00;">'+fmt(x.due)+'</div><div style="font-size:9.5px;color:#999;">&#128065; dekho</div></div></div>';
+  });
+  return h + '</div>';
+}
+
+// ---------- 7) ledger se seedha naya payment receipt ----------
+function clNewReceipt(){
+  var c = _clBuild()[_cl.key]; if(!c) return;
+  var pend = c.invs.filter(function(i){ return i.payStatus === 'Pending' || i.payStatus === 'Partial'; });
+  navTo('pendingnew', null);
+  try{ fillPPCust(c.name, c.phone || '', pend.length ? {name:c.name, phone:c.phone || '', invs:pend} : null); }
+  catch(e){ console.error('[clNewReceipt]', e); showToast('Customer ka naam khud likhein'); }
+}
+
+// ---------- downloads ----------
+function _clFile(D, ext){
+  var nm = String(D.name||'Customer').replace(/[^A-Za-z0-9\u0900-\u097f]+/g, '_').replace(/^_+|_+$/g, '') || 'Customer';
+  var per = (D.rg.from || D.rg.to) ? ((D.rg.from||'start')+'_to_'+(D.rg.to||'today')) : 'AllTime';
+  return 'CustLedger_'+nm+'_'+per+'.'+ext;
+}
+function _clRowTxt(e){
+  var o = e.o;
+  if(e.t === 'I') return ['Invoice', '#'+(o.invNo||o.id), _clItemsTxt(o)+(o.payMode ? ' ['+o.payMode+']' : '')+(o.hasReturn ? ' (Return adjust)' : '')];
+  if(e.t === 'R') return ['Receipt', o.receiptNo||'', (o.payMode||'')+(o.invNo ? ' | Invoice #'+o.invNo : '')+((o.discountAmt||0) > 0 ? ' | Chhoot '+Math.round(o.discountAmt) : '')+(o.notes ? ' | '+o.notes : '')];
+  return [o.type||'Return', o.retNo||'', (o.returnedItems||[]).map(function(r){ return r.name+' x'+r.qty; }).join(', ')+' (invoice me adjust)'];
+}
+function clExcel(){
+  var D = _clData();
+  if(!D.name){ showToast('Pehle customer select karo'); return; }
+  if(!D.rows.length && Math.abs(D.opening) < 0.005){ showToast('Is period me koi record nahi'); return; }
+  if(typeof XLSX === 'undefined'){ showToast('Excel library load nahi hui'); return; }
+  var aoa = [['CUSTOMER LEDGER'], ['Customer', D.name], ['Phone', D.phone], ['Period', D.label], []];
+  aoa.push(['Date','Type','Ref','Details','Sale (Dr)','Received (Cr)','Balance','Status']);
+  var st = function(b){ return b > 0.004 ? 'Baaki' : (b < -0.004 ? 'Advance' : 'Clear'); };
+  if(D.rg.from) aoa.push(['', 'Opening', '', 'Opening Balance', '', '', Math.abs(D.opening), st(D.opening)]);
+  D.rows.forEach(function(e){ var t = _clRowTxt(e); aoa.push([e.date, t[0], t[1], t[2], e.bill || '', e.paid || '', Math.abs(e.bal), st(e.bal)]); });
+  aoa.push(['', '', '', 'TOTAL', D.tBill, D.tPaid, Math.abs(D.closing), st(D.closing)]);
+  var wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [{wch:12},{wch:10},{wch:16},{wch:48},{wch:12},{wch:14},{wch:12},{wch:9}];
+  XLSX.utils.book_append_sheet(wb, ws, 'Ledger'); XLSX.writeFile(wb, _clFile(D, 'xlsx')); showToast('Ledger Excel downloaded!');
+}
+function clWhatsApp(){
+  var D = _clData(); if(!D.name) return;
+  var biz = (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.biz) ? SETTINGS.biz : 'The Jeans House';
+  var m = '*'+biz+' \u2014 Account Statement*\n'+D.name+'\n'+D.label+'\n\n'
+    +'Opening: '+_supBalTxt(D.opening)+'\nSale: '+fmt(D.tBill)+'\nReceived: '+fmt(D.tPaid)+'\n*Closing: '+_supBalTxt(D.closing)+'*\n';
+  var last = D.rows.filter(function(e){ return e.t !== 'X'; }).slice(-5);
+  if(last.length){ m += '\nAakhri entries:\n'; last.forEach(function(e){ var t = _clRowTxt(e); m += _supFmtD(e.date)+' \u00b7 '+t[0]+' '+t[1]+' \u00b7 '+(e.bill ? 'Sale '+fmt(e.bill) : '')+(e.bill && e.paid ? ' / ' : '')+(e.paid ? 'Recd '+fmt(e.paid) : '')+'\n'; }); }
+  var ph = String(D.phone||'').replace(/[^0-9]/g, ''); if(ph.length === 10) ph = '91'+ph;
+  window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(m), '_blank');
+}
+function _clPdfHtml(D, biz, W){
+  var NAVY = '#14213d', GOLD = '#b8964e', S = (typeof SETTINGS !== 'undefined' && SETTINGS) ? SETTINGS : {};
+  var bc = function(b){ b = _clR(b); return b > 0.004 ? '#b4530a' : (b < -0.004 ? '#2e7d32' : '#1e6e3a'); };
+  var bh = function(b){ b = _clR(b); return '<div style="font-weight:700;color:'+bc(b)+';">'+_supRsN(Math.abs(b))+'</div><div style="font-size:9px;color:'+bc(b)+';text-transform:uppercase;">'+(b > 0.004 ? 'Baaki' : (b < -0.004 ? 'Advance' : 'Clear'))+'</div>'; };
+  var cw = ['44%','17%','17%','22%'];
+  var cell = function(i, a, inner, extra){ return '<div style="width:'+cw[i]+';box-sizing:border-box;padding:7px 6px;text-align:'+a+';'+(extra||'')+'">'+inner+'</div>'; };
+  var head = '<div id="clPdfHead" style="display:flex;background:'+NAVY+';color:#fff;font-size:10px;letter-spacing:.5px;text-transform:uppercase;font-weight:700;">'+cell(0,'left','Details')+cell(1,'right','Sale')+cell(2,'right','Received')+cell(3,'right','Balance')+'</div>';
+  var rows = '';
+  if(D.rg.from) rows += '<div class="brk" style="display:flex;background:#f4f1ea;border-bottom:1px solid #ddd;font-size:11px;">'+cell(0,'left','<b>Opening Balance</b> ('+_supFmtD(D.rg.from)+' se pehle ka)')+cell(1,'right','')+cell(2,'right','')+cell(3,'right',bh(D.opening))+'</div>';
+  D.rows.forEach(function(e, i){
+    var t = _clRowTxt(e), o = e.o;
+    var title = e.t === 'I' ? 'Invoice #'+escH(String(o.invNo||o.id)) : (e.t === 'R' ? 'Payment Receipt '+escH(o.receiptNo||'') : escH(t[0])+' '+escH(t[1]));
+    var inner = '<div style="font-weight:700;font-size:12px;color:'+NAVY+';">'+title+'</div><div style="font-size:10px;color:#666;margin-top:1px;">'+escH(_supFmtD(e.date))+'</div><div style="font-size:10px;color:#555;margin-top:1px;">'+escH(t[2])+'</div>';
+    rows += '<div class="brk" style="display:flex;border-bottom:1px solid #e3ddc9;background:'+(i % 2 ? '#fcfaf4' : '#fff')+';font-size:12px;">'+cell(0,'left',inner)+cell(1,'right', e.bill ? '<b>'+_supRsN(e.bill)+'</b>' : '-')+cell(2,'right', e.paid ? '<b style="color:#1f5f8b;">'+_supRsN(e.paid)+'</b>' : '-')+cell(3,'right',bh(e.bal))+'</div>';
+  });
+  rows += '<div class="brk" style="display:flex;background:#efe9d8;border-top:2px solid '+NAVY+';font-size:12.5px;font-weight:800;">'+cell(0,'left','TOTAL')+cell(1,'right',_supRsN(D.tBill))+cell(2,'right',_supRsN(D.tPaid))+cell(3,'right',bh(D.closing))+'</div>';
+  var contact = [S.addr, S.ph ? 'Ph: '+S.ph : '', S.gst ? 'GSTIN: '+S.gst : ''].filter(Boolean).join('  |  ');
+  var top = '<div style="padding:18px 18px 10px;border-bottom:3px double '+GOLD+';"><div style="font-size:20px;font-weight:700;color:'+NAVY+';font-family:Georgia,serif;">'+escH(biz)+'</div>'+(contact ? '<div style="font-size:10px;color:#666;margin-top:2px;">'+escH(contact)+'</div>' : '')
+    +'<div style="font-size:18px;font-weight:700;color:'+NAVY+';letter-spacing:1px;margin-top:10px;">CUSTOMER LEDGER</div></div>'
+    +'<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 18px;background:#faf6ec;font-size:12px;"><div><div style="font-size:15px;font-weight:700;color:'+NAVY+';">'+escH(D.name)+'</div>'+(D.phone ? '<div style="color:#666;">Ph: '+escH(D.phone)+'</div>' : '')+'</div><div style="text-align:right;color:#555;">Period: <b>'+escH(D.label)+'</b><br>Generated: '+new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})+'</div></div>'
+    +'<div style="display:flex;padding:8px 18px;gap:8px;font-size:11px;"><div style="flex:1;border:1px solid #ddd;padding:6px;text-align:center;">Opening<br><b>'+escH(_supBalTxt(D.opening, true))+'</b></div><div style="flex:1;border:1px solid #ddd;padding:6px;text-align:center;">Sale<br><b>'+_supRsN(D.tBill)+'</b></div><div style="flex:1;border:1px solid #ddd;padding:6px;text-align:center;">Received<br><b>'+_supRsN(D.tPaid)+'</b></div><div style="flex:1;border:1px solid '+bc(D.closing)+';padding:6px;text-align:center;">Closing<br><b style="color:'+bc(D.closing)+';">'+escH(_supBalTxt(D.closing, true))+'</b></div></div>';
+  return '<div style="width:'+W+'px;background:#fff;font-family:Arial,sans-serif;color:#222;">'+top+'<div style="padding:0 18px 18px;">'+head+rows+'</div></div>';
+}
+async function clPDF(){
+  var D = _clData();
+  if(!D.name){ showToast('Pehle customer select karo'); return; }
+  if(!D.rows.length && Math.abs(D.opening) < 0.005){ showToast('Is period me koi record nahi'); return; }
+  if(typeof html2canvas === 'undefined' || !(window.jspdf && window.jspdf.jsPDF)){ showToast('PDF library load nahi hui, internet check karo', 'error'); return; }
+  showToast('Generating PDF...');
+  try{
+    var biz = (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.biz) ? SETTINGS.biz : 'The Jeans House', W = 720;
+    var wrapper = document.createElement('div'); wrapper.style.cssText = 'position:fixed;left:-9999px;top:0;'; wrapper.innerHTML = _clPdfHtml(D, biz, W);
+    document.body.appendChild(wrapper); await new Promise(function(r){ setTimeout(r, 250); });
+    var root = wrapper.firstChild, rTop = root.getBoundingClientRect().top;
+    var items = Array.prototype.map.call(root.querySelectorAll('.brk'), function(el){ var b = el.getBoundingClientRect(); return {t:b.top-rTop, b:b.bottom-rTop}; });
+    var he = root.querySelector('#clPdfHead').getBoundingClientRect(), headT = he.top-rTop, headH = he.height, totalH = root.getBoundingClientRect().height, SC = 2.5;
+    var canvas = await html2canvas(root, {scale:SC, useCORS:true, backgroundColor:'#fff', logging:false});
+    document.body.removeChild(wrapper);
+    var pdf = new window.jspdf.jsPDF({orientation:'portrait', unit:'mm', format:'a4'});
+    var pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), margin = 8, imgW = pw - margin*2, mmPerPx = imgW / W, pageHpx = (ph - margin*2 - 6) / mmPerPx;
+    var pages = [], start = 0, idx = 0;
+    while(start < totalH - 1){
+      var avail = pageHpx - (pages.length ? headH : 0), end = start, lastIdx = idx;
+      while(lastIdx < items.length && items[lastIdx].b - start <= avail){ end = items[lastIdx].b; lastIdx++; }
+      if(lastIdx >= items.length && totalH - start <= avail){ end = totalH; }
+      else if(end === start){ end = Math.min(start + avail, totalH); lastIdx = Math.min(idx + 1, items.length); }
+      pages.push({from:start, to:end}); start = end; idx = lastIdx;
+    }
+    var crop = function(y0, y1){ var c = document.createElement('canvas'); c.width = canvas.width; c.height = Math.max(1, Math.round((y1-y0)*SC)); c.getContext('2d').drawImage(canvas, 0, Math.round(y0*SC), canvas.width, c.height, 0, 0, canvas.width, c.height); return c; };
+    var headCanvas = crop(headT, headT + headH);
+    pages.forEach(function(pg, n){
+      if(n > 0) pdf.addPage();
+      var y = margin;
+      if(n > 0){ pdf.addImage(headCanvas.toDataURL('image/jpeg', 0.92), 'JPEG', margin, y, imgW, headH*mmPerPx); y += headH*mmPerPx; }
+      pdf.addImage(crop(pg.from, pg.to).toDataURL('image/jpeg', 0.92), 'JPEG', margin, y, imgW, (pg.to - pg.from)*mmPerPx);
+      pdf.setFontSize(9); pdf.setTextColor(110); pdf.text('Page '+(n+1)+' of '+pages.length, pw/2, ph-5, {align:'center'});
+    });
+    pdf.save(_clFile(D, 'pdf')); showToast('Ledger PDF downloaded!');
+  }catch(err){ showToast('PDF error: '+err.message, 'error'); }
 }
 
 // ===== SUPPLIER LEDGER DOWNLOAD (PDF + Excel) — selected period ke hisaab se =====
