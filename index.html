@@ -2782,6 +2782,8 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
   </div>
 
 
+  <div id="pl-pro-top"></div>
+
   <!-- KPI Cards -->
   <div id="pl-kpi-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px;"></div>
 
@@ -2823,6 +2825,15 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
     </div>
   </div>
 
+  <span class="pl-section-tag">📅 Din-wise sale &amp; profit</span>
+  <div id="pl-days"></div>
+  <span class="pl-section-tag">🏆 Item-wise profit</span>
+  <div id="pl-items"></div>
+  <span class="pl-section-tag">👥 Customer-wise</span>
+  <div id="pl-custs"></div>
+  <span class="pl-section-tag">💵 Cash flow (paisa aaya / gaya)</span>
+  <div id="pl-cash"></div>
+
   <!-- Detailed P&L Statement -->
   <span class="pl-section-tag">📄 Statement</span>
   <div class="card">
@@ -2839,7 +2850,7 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
     <div class="card-body" style="overflow-x:auto;">
       <table class="tbl" id="pl-monthly-tbl">
         <thead><tr>
-          <th>Month</th><th style="text-align:right;">Sales</th><th style="text-align:right;">Purchases</th><th style="text-align:right;">Expenses</th><th style="text-align:right;">Gross Profit</th><th style="text-align:right;">Net Profit</th><th style="text-align:right;">Margin%</th>
+          <th>Month</th><th style="text-align:right;">Sales</th><th style="text-align:right;" id="pl-th-cost">Purchases</th><th style="text-align:right;">Expenses</th><th style="text-align:right;">Gross Profit</th><th style="text-align:right;">Net Profit</th><th style="text-align:right;">Margin%</th>
         </tr></thead>
         <tbody id="pl-monthly-body"></tbody>
       </table>
@@ -2981,6 +2992,12 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
   </div>
 </div>
 
+<div class="modal-overlay" id="plDrillModal" onclick="if(event.target===this)plDrillClose()">
+  <div class="modal-box">
+    <div class="modal-hdr"><div class="modal-title" id="plDrillTitle">Details</div><button class="modal-close" onclick="plDrillClose()">&#10005;</button></div>
+    <div class="modal-body" id="plDrillBody" style="max-height:72vh;overflow-y:auto;"></div>
+  </div>
+</div>
 <!-- ===== END P&L PAGE ===== -->
 
 <!-- SUPPLIER HISTORY MODAL -->
@@ -20117,7 +20134,10 @@ function renderPnL(){
   totalSales = totalSales - recDisc;        // chhoot se actual revenue kam hota hai
   var totalPurchases = filtPur.reduce(function(s,p){ return s + (p.totalCost||0); }, 0);
   var totalExpenses = filtExp.reduce(function(s,e){ return s + (e.amount||0); }, 0);
-  var grossProfit = totalSales - totalPurchases;
+  var _plView = window._plView || 'real', _plCm = _plCostMap();
+  var _plCg = plCogsInfo(filtInv), cogs = _plCg.cogs;
+  var costBase = _plView === 'cash' ? totalPurchases : cogs;      // asli: jitna bika utni lagat | cash: jitna kharida
+  var grossProfit = totalSales - costBase;
   var netProfit = grossProfit - totalExpenses;
   var grossMargin = totalSales > 0 ? (grossProfit/totalSales*100) : 0;
   var netMargin = totalSales > 0 ? (netProfit/totalSales*100) : 0;
@@ -20132,21 +20152,24 @@ function renderPnL(){
   var kpiGrid = document.getElementById('pl-kpi-grid');
   if(kpiGrid){
     var cards = [
-      {label:'Total Revenue', val:fmtNum(totalSales), color:'#1b5e20', bg:'#e8f5e9', icon:'💰', nav:null, tip:''},
-      {label:'Purchase Cost', val:fmtNum(totalPurchases), color:'#e65100', bg:'#fff3e0', icon:'🛒', nav:'purchaselist', tip:'Tap → Purchase Records'},
-      {label:'Total Expenses', val:fmtNum(totalExpenses), color:'#b71c1c', bg:'#ffeaea', icon:'💸', nav:'expenselist', tip:'Tap → Expense Records'},
-      {label:'Gross Profit', val:fmtNum(grossProfit), color:grossProfit>=0?'#1565c0':'#c62828', bg:grossProfit>=0?'#e3f2fd':'#ffeaea', icon:'📊', nav:null, tip:''},
-      {label:'Net Profit', val:fmtNum(netProfit), color:netProfit>=0?'#2e7d32':'#c62828', bg:netProfit>=0?'#e8f5e9':'#ffeaea', icon:netProfit>=0?'📈':'📉', nav:null, tip:''},
+      {label:'Total Revenue', val:fmtNum(totalSales), color:'#1b5e20', bg:'#e8f5e9', icon:'💰', nav:null, drill:'sales', tip:''},
+      {label:(_plView === 'cash' ? 'Purchase Cost' : 'Maal ki Lagat'), val:fmtNum(costBase), color:'#e65100', bg:'#fff3e0', icon:'🛒', nav:null, drill:(_plView === 'cash' ? 'purch' : 'cogs'), tip:''},
+      {label:'Total Expenses', val:fmtNum(totalExpenses), color:'#b71c1c', bg:'#ffeaea', icon:'💸', nav:null, drill:'exp', tip:''},
+      {label:'Gross Profit', val:fmtNum(grossProfit), color:grossProfit>=0?'#1565c0':'#c62828', bg:grossProfit>=0?'#e3f2fd':'#ffeaea', icon:'📊', nav:null, drill:'profit', tip:''},
+      {label:'Net Profit', val:fmtNum(netProfit), color:netProfit>=0?'#2e7d32':'#c62828', bg:netProfit>=0?'#e8f5e9':'#ffeaea', icon:netProfit>=0?'📈':'📉', nav:null, drill:'profit', tip:''},
       {label:'Net Margin', val:fmtPct(netMargin), color:netMargin>=0?'#1b5e20':'#b71c1c', bg:netMargin>=0?'#f1f8e9':'#ffeaea', icon:'🎯', nav:null, tip:''},
       {label:'Invoices', val:filtInv.length, color:'#4a148c', bg:'#f3e5f5', icon:'🧾', nav:'history', tip:'Tap → Invoice History'},
-      {label:'Pending Dues', val:fmtNum(totalPending), color:'#bf360c', bg:'#fff8e1', icon:'⏳', nav:'pending', tip:'Tap → Pending Payments'},
+      {label:'Pending Dues', val:fmtNum(totalPending), color:'#bf360c', bg:'#fff8e1', icon:'⏳', nav:null, drill:'pending', tip:''},
       {label:'GST Collected', val:fmtNum(totalGst), color:'#006064', bg:'#e0f7fa', icon:'🏛️', nav:null, tip:''},
-      {label:'Total Discount', val:fmtNum(totalDiscount), color:'#6a1b9a', bg:'#f3e5f5', icon:'🏷️', nav:null, tip:''},
+      {label:'Total Discount', val:fmtNum(totalDiscount), color:'#6a1b9a', bg:'#f3e5f5', icon:'🏷️', nav:null, drill:'disc', tip:''},
     ];
+    var _frT = filtExp.filter(function(e){ return _plIsFreightCat(e.category); }).reduce(function(s,e){ return s + (e.amount||0); }, 0) + filtPur.reduce(function(s,p){ return s + (parseFloat(p.freight)||0); }, 0);
+    if(_plView !== 'cash') cards.splice(2, 0, {label:'Kharid (Purchase)', val:fmtNum(totalPurchases), color:'#8d6e63', bg:'#efebe9', icon:'📦', nav:null, drill:'purch', tip:''});
+    cards.push({label:'Freight Kharcha', val:fmtNum(_frT), color:'#00695c', bg:'#e0f2f1', icon:'🚚', nav:null, drill:'freight', tip:''});
     kpiGrid.innerHTML = cards.map(function(c){
-      var dblAttr = c.nav ? ' onclick="navTo(\''+c.nav+'\',null)" title="'+c.tip+'"' : '';
-      var clickCls = c.nav ? ' clickable' : '';
-      var hint    = c.nav ? '<div class="pl-kpi-hint">⇥ tap to open</div>' : '';
+      var dblAttr = (!c.nav && c.drill) ? ' onclick="plDrill(\''+c.drill+'\')"' : c.nav ? ' onclick="navTo(\''+c.nav+'\',null)" title="'+c.tip+'"' : '';
+      var clickCls = (c.nav || c.drill) ? ' clickable' : '';
+      var hint    = (c.nav || c.drill) ? '<div class="pl-kpi-hint">⇥ tap to open</div>' : '';
       return '<div class="pl-kpi-card'+clickCls+'" style="background:'+c.bg+';"'+dblAttr+'>'
         +'<span class="pl-kpi-icon">'+c.icon+'</span>'
         +'<div class="pl-kpi-label">'+c.label+'</div>'
@@ -20161,12 +20184,12 @@ function renderPnL(){
   var cur = new Date(from.getFullYear(), from.getMonth(), 1);
   while(cur <= to){
     var mk = cur.getFullYear()+'-'+(cur.getMonth()<9?'0':'')+(cur.getMonth()+1);
-    monthsMap[mk] = {label: cur.toLocaleString('en-IN',{month:'short',year:'2-digit'}), sales:0, purchases:0, expenses:0};
+    monthsMap[mk] = {label: cur.toLocaleString('en-IN',{month:'short',year:'2-digit'}), sales:0, purchases:0, expenses:0, cogs:0};
     cur = new Date(cur.getFullYear(), cur.getMonth()+1, 1);
   }
   filtInv.forEach(function(i){
     var mk = i.invDate ? i.invDate.substring(0,7) : '';
-    if(monthsMap[mk]) monthsMap[mk].sales += (i.total||0);
+    if(monthsMap[mk]){ monthsMap[mk].sales += (i.total||0); monthsMap[mk].cogs += plInvCogs(i, _plCm); }
   });
   Object.keys(_recD.byMonth).forEach(function(mk){
     if(monthsMap[mk]) monthsMap[mk].sales -= _recD.byMonth[mk];   // receipt chhoot us mahine ki sales se minus
@@ -20183,10 +20206,11 @@ function renderPnL(){
   var mkeys = Object.keys(monthsMap).sort();
   var mLabels = mkeys.map(function(k){ return monthsMap[k].label; });
   var mSales = mkeys.map(function(k){ return monthsMap[k].sales; });
-  var mPurchases = mkeys.map(function(k){ return monthsMap[k].purchases; });
+  var _mc = function(k){ return _plView === 'cash' ? monthsMap[k].purchases : monthsMap[k].cogs; };
+  var mPurchases = mkeys.map(function(k){ return _mc(k); });
   var mExpenses = mkeys.map(function(k){ return monthsMap[k].expenses; });
-  var mGross = mkeys.map(function(k){ return monthsMap[k].sales - monthsMap[k].purchases; });
-  var mNet = mkeys.map(function(k){ return monthsMap[k].sales - monthsMap[k].purchases - monthsMap[k].expenses; });
+  var mGross = mkeys.map(function(k){ return monthsMap[k].sales - _mc(k); });
+  var mNet = mkeys.map(function(k){ return monthsMap[k].sales - _mc(k) - monthsMap[k].expenses; });
 
   // Bar Chart: Revenue vs Purchases vs Expenses
   var barCtx = document.getElementById('pl-bar-chart');
@@ -20198,7 +20222,7 @@ function renderPnL(){
         labels: mLabels,
         datasets: [
           {label:'Sales', data:mSales, backgroundColor:'rgba(46,125,50,0.8)', borderColor:'#2e7d32', borderWidth:1},
-          {label:'Purchases', data:mPurchases, backgroundColor:'rgba(230,81,0,0.7)', borderColor:'#e65100', borderWidth:1},
+          {label:(_plView === 'cash' ? 'Purchases' : 'Maal ki lagat'), data:mPurchases, backgroundColor:'rgba(230,81,0,0.7)', borderColor:'#e65100', borderWidth:1},
           {label:'Expenses', data:mExpenses, backgroundColor:'rgba(192,57,43,0.7)', borderColor:'#c0392b', borderWidth:1}
         ]
       },
@@ -20299,14 +20323,17 @@ function renderPnL(){
     if(recDisc > 0) rows.push({label:'Less: Receipt Chhoot / Discount', val:'('+fmtNum(recDisc)+')', bold:false, color:'#6a1b9a', bg:''});
     rows = rows.concat([
       {label:'COST OF GOODS', val:'', bold:true, color:'', bg:'#f0f4f8'},
-      {label:'Purchase / COGS', val:'('+fmtNum(totalPurchases)+')', bold:false, color:'#e65100', bg:''},
+      {label:(_plView === 'cash' ? 'Purchase (kharid)' : 'Maal ki Lagat (jo maal bika)'), val:'('+fmtNum(costBase)+')', bold:false, color:'#e65100', bg:''},
       {label:'GROSS PROFIT', val:fmtNum(grossProfit), bold:true, color:grossProfit>=0?'#1565c0':'#c62828', bg:'#e8eaf6'},
       {label:'Gross Margin', val:fmtPct(grossMargin), bold:false, color:'#546e7a', bg:''},
       {label:'OPERATING EXPENSES', val:'', bold:true, color:'', bg:'#f0f4f8'},
       {label:'Total Expenses', val:'('+fmtNum(totalExpenses)+')', bold:true, color:'#c0392b', bg:''},
     ]);
+    var _frExp = filtExp.filter(function(e){ return _plIsFreightCat(e.category); }).reduce(function(s,e){ return s + (e.amount||0); }, 0);
+    if(_frExp > 0) rows.push({label:'↳ jisme Transport / Freight', val:'('+fmtNum(_frExp)+')', bold:false, color:'#00695c', bg:''});
     rows.push({label:'NET PROFIT / LOSS', val:fmtNum(netProfit), bold:true, color:netProfit>=0?'#2e7d32':'#c62828', bg:netProfit>=0?'#e8f5e9':'#ffeaea'});
     rows.push({label:'Net Profit Margin', val:fmtPct(netMargin), bold:false, color:'#546e7a', bg:''});
+    if(_plView !== 'cash' && totalPurchases > 0) rows.push({label:'Memo: is period ki kharid (jo stock me gayi)', val:fmtNum(totalPurchases), bold:false, color:'#8d6e63', bg:''});
     rows.push({label:'Invoices Collected', val:fmtNum(totalPaid), bold:false, color:'#2e7d32', bg:''});
     rows.push({label:'Pending Receivables', val:fmtNum(totalPending), bold:false, color:'#e65100', bg:''});
     rows.push({label:'TAX', val:'', bold:true, color:'', bg:'#f0f4f8'});
@@ -20337,7 +20364,8 @@ function renderPnL(){
   if(tbody){
     tbody.innerHTML = mkeys.map(function(k){
       var m = monthsMap[k];
-      var gp = m.sales - m.purchases;
+      var _mcost = _plView === 'cash' ? m.purchases : m.cogs;
+      var gp = m.sales - _mcost;
       var np = gp - m.expenses;
       var marg = m.sales > 0 ? (np/m.sales*100).toFixed(1) : '0.0';
       var npCol = np >= 0 ? '#2e7d32' : '#c0392b';
@@ -20345,7 +20373,7 @@ function renderPnL(){
       return '<tr>'
         +'<td><span style="font-weight:700;font-family:Arial,sans-serif;">'+escH(m.label)+'</span></td>'
         +'<td style="text-align:right;color:#1b5e20;font-weight:600;">'+fmtNum(m.sales)+'</td>'
-        +'<td style="text-align:right;color:#e65100;">'+fmtNum(m.purchases)+'</td>'
+        +'<td style="text-align:right;color:#e65100;">'+fmtNum(_mcost)+'</td>'
         +'<td style="text-align:right;color:#c0392b;">'+fmtNum(m.expenses)+'</td>'
         +'<td style="text-align:right;color:#1565c0;font-weight:600;">'+fmtNum(gp)+'</td>'
         +'<td style="text-align:right;color:'+npCol+';font-weight:700;font-family:Arial,sans-serif;font-size:15px;">'+fmtNum(np)+'</td>'
@@ -20353,6 +20381,11 @@ function renderPnL(){
         +'</tr>';
     }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--mu);padding:20px;">No data in selected period</td></tr>';
   }
+  var _th = document.getElementById('pl-th-cost'); if(_th) _th.textContent = (_plView === 'cash' ? 'Purchases' : 'Maal ki lagat');
+  try{
+    plPro({from:from, to:to, filtInv:filtInv, filtPur:filtPur, filtExp:filtExp, totalSales:totalSales, invoicedSales:invoicedSales, totalPurchases:totalPurchases,
+      totalExpenses:totalExpenses, cogs:cogs, miss:_plCg.miss, totalPending:totalPending, totalDiscount:totalDiscount});
+  }catch(_pe){ console.error('[plPro]', _pe); }
 }
 
 function exportPnLExcel(){
@@ -20372,6 +20405,7 @@ function exportPnLExcel(){
   totalSales = totalSales - recDiscX;
   var totalPurchases = filtPur.reduce(function(s,p){ return s+(p.totalCost||0); }, 0);
   var totalExpenses = filtExp.reduce(function(s,e){ return s+(e.amount||0); }, 0);
+  totalPurchases = plCostBase(filtInv, totalPurchases);     // chosen view (asli lagat / cash) ke hisaab se
   var grossProfit = totalSales - totalPurchases;
   var netProfit = grossProfit - totalExpenses;
   var totalGstExp = filtInv.reduce(function(s,i){ return s+(i.totalGst||0); }, 0);
@@ -20384,7 +20418,7 @@ function exportPnLExcel(){
     ['Total Sales (Invoiced)', invoicedSalesX],
     ['Less: Receipt Chhoot / Discount', recDiscX],
     ['Net Sales (Revenue)', totalSales],
-    ['Purchase Cost', totalPurchases],
+    [plCostLabel(), totalPurchases],
     ['Gross Profit', grossProfit],
     ['Total Expenses', totalExpenses],
     ['NET PROFIT', netProfit],
@@ -20433,6 +20467,7 @@ function exportPnLPDF(){
   totalSales = totalSales - recDiscP;
   var totalPurchases = filtPur.reduce(function(s,p){ return s+(p.totalCost||0); }, 0);
   var totalExpenses = filtExp.reduce(function(s,e){ return s+(e.amount||0); }, 0);
+  totalPurchases = plCostBase(filtInv, totalPurchases);     // chosen view (asli lagat / cash) ke hisaab se
   var grossProfit = totalSales - totalPurchases;
   var netProfit = grossProfit - totalExpenses;
   var grossMargin = totalSales > 0 ? (grossProfit/totalSales*100).toFixed(1) : '0.0';
@@ -20489,7 +20524,7 @@ function exportPnLPDF(){
     +'<div class="section-title">Summary</div>'
     +'<div class="kpi-grid">'
     +'<div class="kpi" style="border-left-color:#2e7d32;"><div class="kpi-label">Total Revenue</div><div class="kpi-val" style="color:#1b5e20;">'+fmtNum(totalSales)+'</div></div>'
-    +'<div class="kpi" style="border-left-color:#e65100;"><div class="kpi-label">Purchase Cost</div><div class="kpi-val" style="color:#e65100;">'+fmtNum(totalPurchases)+'</div></div>'
+    +'<div class="kpi" style="border-left-color:#e65100;"><div class="kpi-label">'+plCostLabel()+'</div><div class="kpi-val" style="color:#e65100;">'+fmtNum(totalPurchases)+'</div></div>'
     +'<div class="kpi" style="border-left-color:#c0392b;"><div class="kpi-label">Total Expenses</div><div class="kpi-val" style="color:#c0392b;">'+fmtNum(totalExpenses)+'</div></div>'
     +'<div class="kpi" style="border-left-color:#1565c0;"><div class="kpi-label">Gross Profit</div><div class="kpi-val" style="color:'+gpColor+';">'+fmtNum(grossProfit)+'</div></div>'
     +'<div class="kpi" style="border-left-color:'+netColor+';"><div class="kpi-label">Net Profit</div><div class="kpi-val" style="color:'+netColor+';">'+fmtNum(netProfit)+'</div></div>'
@@ -20504,7 +20539,7 @@ function exportPnLPDF(){
     +'<tr><td style="padding-left:20px;">Total Sales (Invoiced)</td><td style="text-align:right;color:#1b5e20;font-weight:600;">'+fmtNum(invoicedSalesP)+'</td></tr>'
     +(recDiscP>0?'<tr><td style="padding-left:20px;color:#6a1b9a;">Less: Receipt Chhoot / Discount</td><td style="text-align:right;color:#6a1b9a;">('+fmtNum(recDiscP)+')</td></tr>':'')
     +'<tr style="background:#f0f4f8;"><td style="font-weight:700;letter-spacing:0.5px;">COST OF GOODS</td><td></td></tr>'
-    +'<tr><td style="padding-left:20px;">Purchase / COGS</td><td style="text-align:right;color:#e65100;">('+fmtNum(totalPurchases)+')</td></tr>'
+    +'<tr><td style="padding-left:20px;">'+plCostLabel()+'</td><td style="text-align:right;color:#e65100;">('+fmtNum(totalPurchases)+')</td></tr>'
     +'<tr style="background:#e8eaf6;"><td style="font-weight:700;">GROSS PROFIT</td><td style="text-align:right;font-weight:700;color:'+gpColor+';font-size:14px;">'+fmtNum(grossProfit)+'</td></tr>'
     +'<tr><td style="padding-left:20px;color:#555;">Gross Margin</td><td style="text-align:right;color:#555;">'+grossMargin+'%</td></tr>'
     +'<tr style="background:#f0f4f8;"><td style="font-weight:700;letter-spacing:0.5px;">OPERATING EXPENSES</td><td></td></tr>'
@@ -20539,6 +20574,347 @@ function exportPnLPDF(){
   win.onload = function(){ win.focus(); win.print(); };
   showToast('PDF ready to print/save!');
 }
+// ===== P&L PRO: asli profit, comparison, waterfall, item/customer profit, din-wise, cash flow, alerts, drill-down =====
+window._plView = window._plView || 'real';      // 'real' = maal ki lagat (jitna bika) | 'cash' = Sales - Purchase
+window._plItemSort = window._plItemSort || 'profit';
+window._plCustSort = window._plCustSort || 'sales';
+window._plItemAll = false; window._plCustAll = false;
+var plDayChart = null, _plCtx = null;
+
+function _plN(v){ return parseFloat(v) || 0; }
+function _plR(n){ return Math.round((n || 0) * 100) / 100; }
+function _plEsc(s){ return (typeof escH === 'function') ? escH(String(s == null ? '' : s)) : String(s == null ? '' : s); }
+function _plCostMap(){
+  var cm = {}; (LS.get('stock') || stockItems || []).forEach(function(x){ var k = String(x.name||'').trim().toLowerCase(); var c = parseFloat(x.cost)||0; if(k && c > 0) cm[k] = c; });
+  return cm;
+}
+function _plItemCost(it, cm){
+  if(it.cost !== undefined && it.cost !== null && it.cost !== '') return _plN(it.cost);
+  return cm[String(it.name||'').trim().toLowerCase()] || 0;
+}
+// ek invoice ki maal ki lagat; miss me jis item ka cost nahi mila uska naam aata hai
+function plInvCogs(inv, cm, miss){
+  var t = 0;
+  (inv.items || []).forEach(function(it){
+    var nm = String(it.name||'').trim(); if(!nm) return;
+    var c = _plItemCost(it, cm);
+    if(!c && miss) miss[nm.toLowerCase()] = nm;
+    t += _plN(it.qty) * c;
+  });
+  return t;
+}
+function plCogsInfo(invs){
+  var cm = _plCostMap(), miss = {}, t = 0;
+  invs.forEach(function(i){ t += plInvCogs(i, cm, miss); });
+  return {cogs:t, miss:Object.keys(miss).map(function(k){ return miss[k]; })};
+}
+function plCostBase(filtInv, purchasesTotal){ return (window._plView === 'cash') ? purchasesTotal : plCogsInfo(filtInv).cogs; }
+function plCostLabel(){ return (window._plView === 'cash') ? 'Purchase Cost' : 'Maal ki Lagat (jo bika)'; }
+function plSetView(v){ window._plView = v; renderPnL(); }
+
+function _plIsFreightCat(c){ c = String(c||'').toLowerCase(); return c.indexOf('freight') >= 0 || c.indexOf('transport') >= 0 || c.indexOf('bhada') >= 0; }
+
+// kisi bhi period ke numbers (comparison ke liye)
+function plPeriodNums(from, to){
+  var invs = (LS.get('invoices')||[]).filter(function(i){ return dateInRange(i.invDate, from, to); });
+  var purs = (LS.get('purchases')||[]).filter(function(p){ return dateInRange(p.date, from, to); });
+  var exps = (LS.get('expenses')||[]).filter(function(e){ return dateInRange(e.date, from, to); });
+  var rd = plReceiptDisc(from, to, invs).byDate;
+  var sales = invs.reduce(function(s, i){ return s + _plN(i.total); }, 0) - rd;
+  var pur = purs.reduce(function(s, p){ return s + _plN(p.totalCost); }, 0);
+  var exp = exps.reduce(function(s, e){ return s + _plN(e.amount); }, 0);
+  var cogs = plCogsInfo(invs).cogs, cost = (window._plView === 'cash') ? pur : cogs;
+  var gross = sales - cost, net = gross - exp;
+  return {sales:sales, cost:cost, gross:gross, exp:exp, net:net, margin:(sales > 0 ? net*100/sales : 0), n:invs.length};
+}
+function _plDelta(cur, prev, lowerIsBetter){
+  cur = _plN(cur); prev = _plN(prev);
+  if(!cur && !prev) return '<span style="color:#999;">\u2014</span>';
+  if(!prev) return '<span style="color:#999;">pehle 0 tha</span>';
+  var pc = (cur - prev) * 100 / Math.abs(prev);
+  if(Math.abs(pc) < 0.5) return '<span style="color:#999;">= barabar</span>';
+  var good = lowerIsBetter ? pc < 0 : pc > 0;
+  return '<span style="font-weight:700;color:'+(good ? '#2e7d32' : '#c62828')+';">'+(pc >= 0 ? '\u25b2 ' : '\u25bc ')+Math.abs(Math.round(pc))+'%</span>';
+}
+
+// ---------- drill-down modal ----------
+function plDrillOpen(title, html){
+  var m = document.getElementById('plDrillModal'); if(!m) return;
+  document.getElementById('plDrillTitle').textContent = title;
+  document.getElementById('plDrillBody').innerHTML = html;
+  m.classList.add('show');
+}
+function plDrillClose(){ var m = document.getElementById('plDrillModal'); if(m) m.classList.remove('show'); }
+function _plRow(l1, l2, r1, r2, onclick){
+  return '<div'+(onclick ? ' onclick="'+onclick+'" style="cursor:pointer;' : ' style="')+'display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid var(--bdr);font-family:Arial,sans-serif;">'
+    +'<div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--gd);">'+l1+'</div>'+(l2 ? '<div style="font-size:11px;color:var(--mu);margin-top:2px;line-height:1.4;">'+l2+'</div>' : '')+'</div>'
+    +'<div style="text-align:right;white-space:nowrap;"><div style="font-size:13.5px;font-weight:800;">'+r1+'</div>'+(r2 ? '<div style="font-size:10.5px;margin-top:2px;">'+r2+'</div>' : '')+'</div></div>';
+}
+function _plTot(label, val){ return '<div style="display:flex;justify-content:space-between;padding:11px 4px;margin-top:6px;background:#f4f1ea;font-family:Arial,sans-serif;font-weight:800;font-size:14px;"><span>'+label+'</span><span>'+val+'</span></div>'; }
+function _plGo(page, label){ return '<button class="btn btn-outline btn-full" style="margin-top:10px;" onclick="plDrillClose();navTo(\''+page+'\',null)">'+label+'</button>'; }
+function plExpToggle(i){ var el = document.getElementById('pl-expcat-'+i); if(el) el.style.display = el.style.display === 'none' ? '' : 'none'; }
+
+function plDrill(type){
+  var C = _plCtx; if(!C) return;
+  var pc = function(v){ return fmtPct(v); };
+  var h = '', title = '';
+  var cm = _plCostMap();
+  if(type === 'sales' || type === 'profit'){
+    title = type === 'sales' ? '\ud83d\udcb0 Revenue \u2014 invoice-wise' : '\ud83d\udcca Profit \u2014 invoice-wise (asli lagat se)';
+    var rows = C.filtInv.slice().sort(function(a, b){ return String(b.invDate).localeCompare(String(a.invDate)); });
+    rows.forEach(function(i){
+      var cg = plInvCogs(i, cm), pf = _plN(i.total) - cg, mg = _plN(i.total) > 0 ? pf*100/_plN(i.total) : 0;
+      h += _plRow('#'+_plEsc(i.invNo||'')+' \u00b7 '+_plEsc(i.custName||'Walk-in'), _plEsc(fmtDate(i.invDate))+' \u00b7 lagat '+fmtNum(cg),
+        type === 'sales' ? fmtNum(i.total) : '<span style="color:'+(pf >= 0 ? '#2e7d32' : '#c62828')+';">'+fmtNum(pf)+'</span>',
+        type === 'sales' ? '<span style="color:var(--mu);">profit '+fmtNum(pf)+'</span>' : '<span style="color:var(--mu);">'+pc(mg)+' margin</span>');
+    });
+    h += _plTot(type === 'sales' ? 'Net Revenue (chhoot ke baad)' : 'Gross Profit (asli)', fmtNum(type === 'sales' ? C.totalSales : C.totalSales - C.cogs));
+    h += _plGo('history', '\ud83e\uddfe Invoice History kholo');
+  } else if(type === 'cogs'){
+    title = '\ud83c\udff7\ufe0f Maal ki lagat \u2014 item-wise';
+    C.items.slice().sort(function(a, b){ return b.cost - a.cost; }).forEach(function(x){
+      h += _plRow(_plEsc(x.name), x.qty+' piece \u00b7 lagat '+fmtNum(x.qty ? x.cost/x.qty : 0)+'/pc', fmtNum(x.cost), x.noCost ? '<span style="color:#c62828;">cost nahi bhara</span>' : '');
+    });
+    h += _plTot('Total maal ki lagat', fmtNum(C.cogs));
+    h += _plGo('inventory', '\ud83d\udce6 Inventory me cost badlo');
+  } else if(type === 'purch'){
+    title = '\ud83d\uded2 Kharid (Purchase) \u2014 is period me';
+    C.filtPur.slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); }).forEach(function(p){
+      h += _plRow(_plEsc(p.item||'Purchase'), _plEsc(fmtDate(p.date))+' \u00b7 '+_plEsc(p.supplier||'-')+(p.freight ? ' \u00b7 bhada '+fmtNum(p.freight) : ''), fmtNum(p.totalCost), '<span style="color:'+(p.payStatus === 'Paid' ? '#2e7d32' : '#c62828')+';">'+_plEsc(p.payStatus||'')+'</span>');
+    });
+    h += _plTot('Total kharid', fmtNum(C.totalPurchases));
+    h += _plGo('purchaselist', '\ud83d\uded2 Purchase Records kholo');
+  } else if(type === 'exp'){
+    title = '\ud83d\udcb8 Kharcha \u2014 category-wise';
+    var cats = {}; C.filtExp.forEach(function(e){ var k = e.category || 'Other'; (cats[k] = cats[k] || []).push(e); });
+    Object.keys(cats).sort(function(a, b){ return cats[b].reduce(function(s, e){ return s + _plN(e.amount); }, 0) - cats[a].reduce(function(s, e){ return s + _plN(e.amount); }, 0); }).forEach(function(k, idx){
+      var tot = cats[k].reduce(function(s, e){ return s + _plN(e.amount); }, 0);
+      h += _plRow(_plEsc(k)+' <span style="font-weight:400;color:var(--mu);">('+cats[k].length+') \u25be</span>', '', fmtNum(tot), C.totalExpenses > 0 ? pc(tot*100/C.totalExpenses) : '', 'plExpToggle('+idx+')');
+      h += '<div id="pl-expcat-'+idx+'" style="display:none;background:#fafafa;padding:0 8px;">'
+        + cats[k].slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); }).map(function(e){ return _plRow(_plEsc(e.desc||k), _plEsc(fmtDate(e.date))+' \u00b7 '+_plEsc(e.payMode||''), fmtNum(e.amount), ''); }).join('')+'</div>';
+    });
+    h += _plTot('Total kharcha', fmtNum(C.totalExpenses));
+    h += _plGo('expenselist', '\ud83d\udcb8 Expense Records kholo');
+  } else if(type === 'freight'){
+    title = '\ud83d\ude9a Freight / Transport kharcha';
+    var fe = C.filtExp.filter(function(e){ return _plIsFreightCat(e.category); }), fp = C.filtPur.filter(function(p){ return _plN(p.freight) > 0; });
+    fe.forEach(function(e){ h += _plRow(_plEsc(e.desc||e.category), _plEsc(fmtDate(e.date))+' \u00b7 kharche me', fmtNum(e.amount), ''); });
+    fp.forEach(function(p){ h += _plRow(_plEsc(p.item||'Purchase'), _plEsc(fmtDate(p.date))+' \u00b7 '+_plEsc(p.supplier||'')+' \u00b7 purchase ke andar', fmtNum(p.freight), ''); });
+    if(!fe.length && !fp.length) h += '<div style="padding:24px;text-align:center;color:var(--mu);">Is period me freight kharcha nahi mila.</div>';
+    h += _plTot('Total freight', fmtNum(C.freight));
+    h += _plGo('ordertrack', '\ud83d\ude9a Order Tracking / Transporter kholo');
+  } else if(type === 'disc'){
+    title = '\ud83c\udff7\ufe0f Discount / Chhoot';
+    C.filtInv.filter(function(i){ return _plN(i.disc) > 0; }).forEach(function(i){ h += _plRow('#'+_plEsc(i.invNo||'')+' \u00b7 '+_plEsc(i.custName||'Walk-in'), _plEsc(fmtDate(i.invDate))+' \u00b7 invoice discount', fmtNum(i.disc), ''); });
+    (LS.get('pendingPayments')||[]).filter(function(r){ return _plN(r.discountAmt) > 0 && dateInRange(r.date, C.from, C.to); }).forEach(function(r){ h += _plRow(_plEsc(r.custName||'')+' \u00b7 '+_plEsc(r.receiptNo||'Receipt'), _plEsc(fmtDate(r.date))+' \u00b7 receipt chhoot', fmtNum(r.discountAmt), ''); });
+    h += _plTot('Total discount', fmtNum(C.totalDiscount));
+  } else if(type === 'pending'){
+    title = '\u23f3 Pending Dues \u2014 customer-wise';
+    var cp = {}; C.filtInv.forEach(function(i){ if(i.payStatus === 'Pending' || i.payStatus === 'Partial'){ var d = _plN(i.total) - _plN(i.paidAmount); if(d > 0){ var k = i.custName || 'Walk-in'; cp[k] = (cp[k]||0) + d; } } });
+    Object.keys(cp).sort(function(a, b){ return cp[b] - cp[a]; }).forEach(function(k){ h += _plRow(_plEsc(k), '', fmtNum(cp[k]), '', 'plDrillClose();openCustLedger(\''+encodeURIComponent(k).replace(/'/g, '%27')+'\')'); });
+    h += _plTot('Total baaki', fmtNum(C.totalPending));
+    h += '<div style="font-size:11px;color:var(--mu);margin-top:6px;">Naam dabane par Customer Ledger khulegi.</div>';
+  }
+  plDrillOpen(title, h || '<div style="padding:24px;text-align:center;color:var(--mu);">Koi data nahi.</div>');
+}
+
+// ---------- main: renderPnL ke baad chalta hai ----------
+function plPro(C){
+  _plCtx = C;
+  var cm = _plCostMap(), view = window._plView, real = view !== 'cash';
+  var recs = LS.get('pendingPayments') || [];
+
+  // item aur customer aggregation (hamesha asli lagat se)
+  var itemMap = {}, custMap = {}, dayMap = {}, itemsAll = [];
+  C.filtInv.forEach(function(i){
+    var tot = _plN(i.total), sub = 0, cogsI = 0;
+    (i.items||[]).forEach(function(it){ sub += _plN(it.qty) * _plN(it.price); });
+    var f = sub > 0 ? tot / sub : 1;
+    (i.items||[]).forEach(function(it){
+      var nm = String(it.name||'').trim(); if(!nm) return;
+      var k = nm.toLowerCase(), q = _plN(it.qty), c = _plItemCost(it, cm), rev = q * _plN(it.price) * f;
+      var o = itemMap[k] || (itemMap[k] = {name:nm, qty:0, sales:0, cost:0, noCost:false});
+      o.qty += q; o.sales += rev; o.cost += q * c; if(!c) o.noCost = true;
+      cogsI += q * c;
+    });
+    var ck = String(i.custName||'Walk-in').trim() || 'Walk-in', ckk = ck.toLowerCase();
+    var co = custMap[ckk] || (custMap[ckk] = {name:ck, sales:0, cost:0, disc:0, pend:0, n:0});
+    co.sales += tot; co.cost += cogsI; co.disc += _plN(i.disc); co.n++;
+    if(i.payStatus === 'Pending' || i.payStatus === 'Partial') co.pend += Math.max(0, tot - _plN(i.paidAmount));
+    var d = i.invDate || '', dy = dayMap[d] || (dayMap[d] = {sales:0, cost:0, n:0});
+    dy.sales += tot; dy.cost += cogsI; dy.n++;
+  });
+  recs.forEach(function(r){
+    if(_plN(r.discountAmt) > 0 && dateInRange(r.date, C.from, C.to)){
+      var ckk = String(r.custName||'').trim().toLowerCase(); if(custMap[ckk]) custMap[ckk].disc += _plN(r.discountAmt);
+    }
+  });
+  C.purByDay = {}; C.filtPur.forEach(function(p){ C.purByDay[p.date] = (C.purByDay[p.date]||0) + _plN(p.totalCost); });
+  C.items = Object.keys(itemMap).map(function(k){ return itemMap[k]; });
+  C.freightExp = C.filtExp.filter(function(e){ return _plIsFreightCat(e.category); }).reduce(function(s, e){ return s + _plN(e.amount); }, 0);
+  C.freightPur = C.filtPur.reduce(function(s, p){ return s + _plN(p.freight); }, 0);
+  C.freight = C.freightExp + C.freightPur;
+
+  // pichla period
+  var n = Math.round((new Date(C.to.getFullYear(), C.to.getMonth(), C.to.getDate()) - new Date(C.from.getFullYear(), C.from.getMonth(), C.from.getDate())) / 86400000) + 1;
+  var pvTo = new Date(C.from.getFullYear(), C.from.getMonth(), C.from.getDate() - 1), pvFrom = new Date(pvTo.getFullYear(), pvTo.getMonth(), pvTo.getDate() - (n - 1));
+  var cur = plPeriodNums(C.from, C.to), pv = plPeriodNums(pvFrom, pvTo);
+  var pvLbl = 'pichle '+n+' din se';
+
+  // ===== TOP: view toggle + summary + waterfall + alerts =====
+  var top = document.getElementById('pl-pro-top');
+  if(top){
+    var chip = function(v, t){ var on = view === v; return '<button onclick="plSetView(\''+v+'\')" style="flex:1;padding:9px 6px;font-size:12px;font-weight:700;border:1px solid '+(on ? '#0d2818' : 'var(--bdr)')+';background:'+(on ? '#0d2818' : '#fff')+';color:'+(on ? '#f3e2b0' : 'var(--t2)')+';cursor:pointer;font-family:Arial,sans-serif;">'+t+'</button>'; };
+    var h = '<div class="card" style="margin-bottom:12px;"><div class="card-body" style="padding:12px;font-family:Arial,sans-serif;">'
+      +'<div style="font-size:10px;letter-spacing:1.5px;color:var(--mu);font-weight:700;margin-bottom:6px;">PROFIT KAISE DIKHAYEIN</div>'
+      +'<div style="display:flex;">'+chip('real', '\ud83c\udff7\ufe0f Asli (maal ki lagat)')+chip('cash', '\ud83d\udcb5 Cash (Sales \u2212 Purchase)')+'</div>'
+      +'<div style="font-size:11.5px;color:#555;margin-top:7px;line-height:1.5;">'+(real
+        ? '<b>Asli profit:</b> sirf jitna maal <u>bika</u> utni hi lagat ginti hai. Jo maal abhi stock me pada hai wo loss nahi maana jaata.'
+        : '<b>Cash view:</b> is period me jitna maal <u>kharida</u> wo poora kharcha maana jaata hai, chahe bika ho ya nahi. Bada maal kharidne par loss dikh sakta hai.')+'</div></div></div>';
+
+    // summary strip + comparison
+    var box = function(l, v, d, col){ return '<div style="flex:1;min-width:0;background:#fff;border:1px solid var(--bdr);padding:9px 8px;text-align:center;"><div style="font-size:9.5px;letter-spacing:1px;color:var(--mu);font-weight:700;">'+l+'</div><div style="font-size:16px;font-weight:800;color:'+col+';margin:3px 0;white-space:nowrap;">'+v+'</div><div style="font-size:10.5px;">'+d+'</div></div>'; };
+    h += '<div style="display:flex;gap:6px;margin-bottom:4px;font-family:Arial,sans-serif;">'
+      + box('SALE', fmtNum(cur.sales), _plDelta(cur.sales, pv.sales), '#1b5e20')
+      + box('NET PROFIT', fmtNum(cur.net), _plDelta(cur.net, pv.net), cur.net >= 0 ? '#2e7d32' : '#c62828')
+      + box('KHARCHA', fmtNum(cur.exp), _plDelta(cur.exp, pv.exp, true), '#c0392b')+'</div>'
+      +'<div style="font-size:10.5px;color:var(--mu);text-align:center;margin-bottom:12px;font-family:Arial,sans-serif;">\u25b2\u25bc = '+pvLbl+' ('+fmtDate(pvFrom.getFullYear()+'-'+('0'+(pvFrom.getMonth()+1)).slice(-2)+'-'+('0'+pvFrom.getDate()).slice(-2))+' se)</div>';
+
+    // waterfall
+    var costV = real ? C.cogs : C.totalPurchases, gross = C.totalSales - costV, net = gross - C.totalExpenses;
+    var mx = Math.max(Math.abs(C.totalSales), Math.abs(costV), Math.abs(gross), Math.abs(C.totalExpenses), Math.abs(net), 1);
+    var wf = function(label, val, col, sign, drill){
+      var w = Math.max(2, Math.abs(val) / mx * 100), pctS = C.totalSales > 0 ? (val / C.totalSales * 100) : 0;
+      return '<div '+(drill ? 'onclick="plDrill(\''+drill+'\')" style="cursor:pointer;' : 'style="')+'margin-bottom:9px;"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;"><span style="font-weight:700;color:#333;">'+sign+' '+label+'</span><span style="font-weight:800;color:'+col+';">'+fmtNum(val)+' <span style="font-weight:400;color:var(--mu);font-size:10.5px;">('+pctS.toFixed(0)+'%)</span></span></div>'
+        +'<div style="height:14px;background:#f0f0f0;border-radius:3px;overflow:hidden;"><div style="height:100%;width:'+w+'%;background:'+col+';border-radius:3px;"></div></div></div>';
+    };
+    h += '<span class="pl-section-tag">\ud83e\uddee Profit ka hisaab (ek nazar me)</span><div class="card" style="margin-bottom:12px;"><div class="card-body" style="padding:14px;font-family:Arial,sans-serif;">'
+      + wf('Sale (chhoot ke baad)', C.totalSales, '#2e7d32', '', 'sales')
+      + wf(real ? 'Maal ki lagat (jo bika)' : 'Kharid (Purchase)', costV, '#e65100', '\u2212', real ? 'cogs' : 'purch')
+      + wf('Gross Profit', gross, gross >= 0 ? '#1565c0' : '#c62828', '=', 'profit')
+      + wf('Kharche (Expenses)', C.totalExpenses, '#c0392b', '\u2212', 'exp')
+      + wf('Net Profit', net, net >= 0 ? '#2e7d32' : '#c62828', '=', null)
+      + (real && C.totalPurchases > 0 ? '<div style="font-size:11px;color:#6a5a2a;background:#fffdf5;border:1px dashed #d9c27a;padding:8px;margin-top:4px;line-height:1.5;">\ud83d\udce6 Is period me <b>'+fmtNum(C.totalPurchases)+'</b> ka maal kharida gaya, jisme se <b>'+fmtNum(C.cogs)+'</b> ka bika. '+(C.totalPurchases > C.cogs ? 'Baaki <b>'+fmtNum(C.totalPurchases - C.cogs)+'</b> stock me gaya (loss nahi).' : 'Purana stock bhi bika.')+'</div>' : '')
+      + '</div></div>';
+
+    // alerts
+    var al = [];
+    var A = function(ic, txt, col, drill){ al.push('<div '+(drill ? 'onclick="plDrill(\''+drill+'\')"' : '')+' style="display:flex;gap:8px;align-items:flex-start;padding:9px 10px;margin-bottom:6px;background:'+col[0]+';border-left:4px solid '+col[1]+';font-size:12px;line-height:1.45;font-family:Arial,sans-serif;'+(drill ? 'cursor:pointer;' : '')+'"><span>'+ic+'</span><span>'+txt+'</span></div>'); };
+    var RED = ['#ffeaea', '#c62828'], ORG = ['#fff3e0', '#e65100'], BLU = ['#e3f2fd', '#1565c0'];
+    if(net < 0) A('\ud83d\udd34', '<b>Is period me net loss</b> hai: '+fmtNum(net)+(real ? '' : ' (Cash view me kharid ka poora paisa ginta hai)'), RED, 'profit');
+    if(pv.sales > 0 && cur.sales > 0 && cur.margin < pv.margin - 3) A('\ud83d\udcc9', '<b>Net margin gir gaya:</b> '+cur.margin.toFixed(1)+'% (pehle '+pv.margin.toFixed(1)+'% tha)', ORG, 'profit');
+    if(pv.exp > 0 && cur.exp > pv.exp * 1.25 && cur.exp - pv.exp > 1000) A('\ud83d\udcb8', '<b>Kharcha '+Math.round((cur.exp - pv.exp) * 100 / pv.exp)+'% badha</b> ('+fmtNum(pv.exp)+' \u2192 '+fmtNum(cur.exp)+')', ORG, 'exp');
+    var discPct = C.invoicedSales > 0 ? C.totalDiscount * 100 / C.invoicedSales : 0;
+    if(discPct > 5) A('\ud83c\udff7\ufe0f', '<b>Discount zyada:</b> sale ka '+discPct.toFixed(1)+'% ('+fmtNum(C.totalDiscount)+') chhoot me gaya', ORG, 'disc');
+    var lossItems = C.items.filter(function(x){ return !x.noCost && x.sales - x.cost < 0; }), lowItems = C.items.filter(function(x){ var m = x.sales > 0 ? (x.sales - x.cost) * 100 / x.sales : 0; return !x.noCost && x.sales - x.cost >= 0 && m < 10; });
+    if(lossItems.length) A('\ud83d\udd3b', '<b>'+lossItems.length+' item loss me bik rahe hain:</b> '+_plEsc(lossItems.slice(0, 3).map(function(x){ return x.name; }).join(', '))+(lossItems.length > 3 ? ' +'+(lossItems.length - 3) : '')+' \u2014 niche Item-wise me dekho', RED, null);
+    if(lowItems.length) A('\u26a0\ufe0f', '<b>'+lowItems.length+' item par margin 10% se kam</b> hai', ORG, null);
+    if(C.totalSales > 0 && C.totalPending > C.totalSales * 0.5) A('\u23f3', '<b>'+fmtNum(C.totalPending)+' baaki</b> hai \u2014 sale ka '+Math.round(C.totalPending * 100 / C.totalSales)+'%. Vasooli par dhyan do.', ORG, 'pending');
+    if(real && C.miss.length) A('\u2753', '<b>'+C.miss.length+' item ka cost stock me nahi hai</b> ('+_plEsc(C.miss.slice(0, 3).join(', '))+(C.miss.length > 3 ? ' +'+(C.miss.length - 3) : '')+') \u2014 profit asli se zyada dikh sakta hai', BLU, 'cogs');
+    h += '<span class="pl-section-tag">\ud83d\udea8 Dhyan dene wali baatein</span>'
+      + (al.length ? al.join('') : '<div style="padding:10px;background:#e8f5e9;border-left:4px solid #2e7d32;font-size:12px;font-family:Arial,sans-serif;">\u2705 Sab theek hai \u2014 koi alert nahi.</div>')
+      + '<div style="height:12px;"></div>';
+    top.innerHTML = h;
+  }
+
+  // ===== din-wise chart =====
+  var dd = document.getElementById('pl-days');
+  if(dd){
+    var days = Object.keys(dayMap).sort(), buckets = [], weekly = days.length > 45;
+    if(weekly){
+      var wm = {}; days.forEach(function(d){ var p = d.split('-'), dt = new Date(+p[0], +p[1]-1, +p[2]); dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7)); var k = dt.getFullYear()+'-'+('0'+(dt.getMonth()+1)).slice(-2)+'-'+('0'+dt.getDate()).slice(-2); var o = wm[k] || (wm[k] = {sales:0, cost:0}); o.sales += dayMap[d].sales; o.cost += real ? dayMap[d].cost : (C.purByDay[d]||0); });
+      Object.keys(wm).sort().forEach(function(k){ buckets.push({k:k, label:fmtDate(k).slice(0, 5)+' (hafta)', sales:wm[k].sales, gp:wm[k].sales - wm[k].cost}); });
+    } else {
+      var cursor = new Date(C.from.getFullYear(), C.from.getMonth(), C.from.getDate()), end = new Date(C.to.getFullYear(), C.to.getMonth(), C.to.getDate()), lim = new Date(); lim.setHours(0,0,0,0);
+      if(end > lim) end = lim;
+      while(cursor <= end){ var ds = cursor.getFullYear()+'-'+('0'+(cursor.getMonth()+1)).slice(-2)+'-'+('0'+cursor.getDate()).slice(-2), x = dayMap[ds] || {sales:0, cost:0};
+        buckets.push({k:ds, label:ds.slice(8), sales:x.sales, gp:x.sales - (real ? x.cost : (C.purByDay[ds]||0))}); cursor.setDate(cursor.getDate() + 1); }
+    }
+    var sold = buckets.filter(function(b){ return b.sales > 0; });
+    var best = sold.slice().sort(function(a, b){ return b.gp - a.gp; })[0], worst = sold.slice().sort(function(a, b){ return a.gp - b.gp; })[0];
+    dd.innerHTML = '<div class="card" style="margin-bottom:12px;"><div class="card-body" style="padding:12px;"><div style="position:relative;height:210px;"><canvas id="pl-day-chart"></canvas></div>'
+      + (sold.length ? '<div style="display:flex;gap:8px;margin-top:10px;font-family:Arial,sans-serif;"><div style="flex:1;background:#e8f5e9;padding:8px;font-size:11.5px;line-height:1.45;">\ud83c\udfc6 <b>Sabse acha '+(weekly ? 'hafta' : 'din')+'</b><br>'+_plEsc(fmtDate(best.k))+'<br>Sale '+fmtNum(best.sales)+' \u00b7 Profit '+fmtNum(best.gp)+'</div>'
+        + '<div style="flex:1;background:#fff3e0;padding:8px;font-size:11.5px;line-height:1.45;">\ud83d\udcc9 <b>Sabse kamzor '+(weekly ? 'hafta' : 'din')+'</b><br>'+_plEsc(fmtDate(worst.k))+'<br>Sale '+fmtNum(worst.sales)+' \u00b7 Profit '+fmtNum(worst.gp)+'</div></div>'
+        + '<div style="font-size:10.5px;color:var(--mu);margin-top:6px;font-family:Arial,sans-serif;">Profit = Sale \u2212 '+(real ? 'maal ki lagat' : 'kharid')+' (kharche isme nahi ginte). '+(weekly ? 'Lamba period hone se hafte-wise dikh raha hai.' : '')+'</div>' : '<div style="padding:16px;text-align:center;color:var(--mu);font-size:12px;">Is period me koi sale nahi.</div>')
+      + '</div></div>';
+    var cv = document.getElementById('pl-day-chart');
+    if(cv && typeof Chart !== 'undefined'){
+      if(plDayChart){ plDayChart.destroy(); plDayChart = null; }
+      plDayChart = new Chart(cv.getContext('2d'), {data:{labels:buckets.map(function(b){ return b.label; }), datasets:[
+        {type:'bar', label:'Sale', data:buckets.map(function(b){ return Math.round(b.sales); }), backgroundColor:'rgba(46,125,50,0.75)', order:2},
+        {type:'line', label:'Gross Profit', data:buckets.map(function(b){ return Math.round(b.gp); }), borderColor:'#1565c0', backgroundColor:'#1565c0', tension:0.3, pointRadius:2, borderWidth:2, order:1}]},
+        options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{font:{size:10}}}}, scales:{y:{ticks:{callback:function(v){ return '\u20b9'+v.toLocaleString('en-IN'); }, font:{size:9}}}, x:{ticks:{font:{size:9}, maxRotation:0, autoSkip:true}, grid:{display:false}}}}});
+    }
+  }
+
+  // ===== item-wise =====
+  var it = document.getElementById('pl-items');
+  if(it){
+    var L = C.items.map(function(x){ x.profit = x.sales - x.cost; x.margin = x.sales > 0 ? x.profit * 100 / x.sales : 0; return x; });
+    var s = window._plItemSort;
+    if(s === 'profit') L.sort(function(a, b){ if(a.noCost !== b.noCost) return a.noCost ? 1 : -1; return b.profit - a.profit; });
+    else if(s === 'low') L = L.filter(function(x){ return !x.noCost; }).sort(function(a, b){ return a.margin - b.margin; });
+    else L.sort(function(a, b){ return b.qty - a.qty; });
+    var tab = function(v, t){ var on = s === v; return '<button onclick="plItemSet(\''+v+'\')" style="flex:1;padding:8px 4px;font-size:11px;font-weight:700;border:1px solid '+(on ? '#0d2818' : 'var(--bdr)')+';background:'+(on ? '#0d2818' : '#fff')+';color:'+(on ? '#f3e2b0' : 'var(--t2)')+';cursor:pointer;">'+t+'</button>'; };
+    var shown = window._plItemAll ? L : L.slice(0, 8);
+    it.innerHTML = '<div class="card" style="margin-bottom:12px;"><div class="card-body" style="padding:12px;font-family:Arial,sans-serif;"><div style="display:flex;margin-bottom:8px;">'+tab('profit', '\ud83d\udcb0 Zyada profit')+tab('low', '\ud83d\udd3b Kam margin / loss')+tab('qty', '\ud83d\udce6 Zyada bika')+'</div>'
+      + (shown.length ? shown.map(function(x, ix){
+          var mc = x.noCost ? '#999' : (x.margin < 0 ? '#c62828' : (x.margin < 10 ? '#e65100' : '#2e7d32'));
+          return '<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bdr);"><div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--gd);">'+(ix + 1)+'. '+_plEsc(x.name)+'</div><div style="font-size:11px;color:var(--mu);margin-top:2px;">'+x.qty+' piece \u00b7 sale '+fmtNum(x.sales)+' \u00b7 lagat '+fmtNum(x.cost)+'</div></div>'
+            + '<div style="text-align:right;white-space:nowrap;"><div style="font-size:14px;font-weight:800;color:'+(x.noCost ? '#999' : (x.profit >= 0 ? '#2e7d32' : '#c62828'))+';">'+(x.noCost ? '\u2014' : (x.profit < 0 ? '\u2212' : '')+fmtNum(Math.abs(x.profit)))+'</div><div style="font-size:10px;font-weight:700;color:'+mc+';">'+(x.noCost ? 'cost nahi bhara' : x.margin.toFixed(1)+'% margin')+'</div></div></div>';
+        }).join('') : '<div style="padding:18px;text-align:center;color:var(--mu);font-size:12px;">Is period me koi item nahi bika.</div>')
+      + (L.length > 8 ? '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="plItemToggleAll()">'+(window._plItemAll ? '\u25b2 Kam dikhao' : '\u25bc Sab '+L.length+' item dikhao')+'</button>' : '')
+      + '</div></div>';
+  }
+
+  // ===== customer-wise =====
+  var cu = document.getElementById('pl-custs');
+  if(cu){
+    var CL = Object.keys(custMap).map(function(k){ var o = custMap[k]; o.profit = o.sales - o.cost; o.margin = o.sales > 0 ? o.profit * 100 / o.sales : 0; return o; });
+    var cs = window._plCustSort;
+    CL.sort(function(a, b){ return b[cs === 'profit' ? 'profit' : (cs === 'disc' ? 'disc' : (cs === 'pend' ? 'pend' : 'sales'))] - a[cs === 'profit' ? 'profit' : (cs === 'disc' ? 'disc' : (cs === 'pend' ? 'pend' : 'sales'))]; });
+    var ctab = function(v, t){ var on = cs === v; return '<button onclick="plCustSet(\''+v+'\')" style="flex:1;padding:8px 2px;font-size:10.5px;font-weight:700;border:1px solid '+(on ? '#0d2818' : 'var(--bdr)')+';background:'+(on ? '#0d2818' : '#fff')+';color:'+(on ? '#f3e2b0' : 'var(--t2)')+';cursor:pointer;">'+t+'</button>'; };
+    var cshown = window._plCustAll ? CL : CL.slice(0, 8);
+    cu.innerHTML = '<div class="card" style="margin-bottom:12px;"><div class="card-body" style="padding:12px;font-family:Arial,sans-serif;"><div style="display:flex;margin-bottom:8px;">'+ctab('sales', 'Sale')+ctab('profit', 'Profit')+ctab('disc', 'Chhoot')+ctab('pend', 'Baaki')+'</div>'
+      + (cshown.length ? cshown.map(function(x, ix){
+          return '<div onclick="openCustLedger(\''+encodeURIComponent(x.name).replace(/'/g, '%27')+'\')" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bdr);"><div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--gd);">'+(ix + 1)+'. '+_plEsc(x.name)+'</div><div style="font-size:11px;color:var(--mu);margin-top:2px;">'+x.n+' invoice \u00b7 sale '+fmtNum(x.sales)+(x.disc > 0 ? ' \u00b7 <span style="color:#6a1b9a;">chhoot '+fmtNum(x.disc)+'</span>' : '')+(x.pend > 0 ? ' \u00b7 <span style="color:#e65100;">baaki '+fmtNum(x.pend)+'</span>' : '')+'</div></div>'
+            + '<div style="text-align:right;white-space:nowrap;"><div style="font-size:14px;font-weight:800;color:'+(x.profit >= 0 ? '#2e7d32' : '#c62828')+';">'+(x.profit < 0 ? '\u2212' : '')+fmtNum(Math.abs(x.profit))+'</div><div style="font-size:10px;color:var(--mu);">'+x.margin.toFixed(1)+'% margin</div></div></div>';
+        }).join('') : '<div style="padding:18px;text-align:center;color:var(--mu);font-size:12px;">Is period me koi customer nahi.</div>')
+      + (CL.length > 8 ? '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="plCustToggleAll()">'+(window._plCustAll ? '\u25b2 Kam dikhao' : '\u25bc Sab '+CL.length+' customer dikhao')+'</button>' : '')
+      + '<div style="font-size:10.5px;color:var(--mu);margin-top:8px;">Naam dabane par us customer ki Ledger khulti hai.</div></div></div>';
+  }
+
+  // ===== cash flow =====
+  var cf = document.getElementById('pl-cash');
+  if(cf){
+    var allInv = LS.get('invoices') || [], rcByInv = {};
+    recs.forEach(function(r){ if(r.invNo) rcByInv[r.invNo] = (rcByInv[r.invNo]||0) + _plN(r.paidAmt) + _plN(r.discountAmt); });
+    var invInit = 0; C.filtInv.forEach(function(i){ var eff = i.paidAmount != null ? _plN(i.paidAmount) : (i.payStatus === 'Paid' ? _plN(i.total) : 0); invInit += Math.max(0, eff - (rcByInv[i.invNo]||0)); });
+    var rcIn = 0; recs.forEach(function(r){ if(dateInRange(r.date, C.from, C.to)) rcIn += _plN(r.paidAmt); });
+    var sPays = (LS.get('supplierPayments') || []).filter(function(p){ return dateInRange(p.date, C.from, C.to); });
+    var supOut = sPays.reduce(function(s, p){ return s + _plN(p.amount); }, 0);
+    var allSP = LS.get('supplierPayments') || [];
+    var purDirect = C.filtPur.filter(function(p){ if(p.payStatus !== 'Paid') return false; var k = String(p.supplier||'').trim().toLowerCase(); return !allSP.some(function(x){ return String(x.supplier||'').trim().toLowerCase() === k && String(x.date||'') >= String(p.date||''); }); }).reduce(function(s, p){ return s + _plN(p.totalCost); }, 0);
+    var cashIn = invInit + rcIn, cashOut = C.totalExpenses + supOut + purDirect, netCash = cashIn - cashOut;
+    var lena = 0; allInv.forEach(function(i){ if(i.payStatus === 'Pending' || i.payStatus === 'Partial') lena += Math.max(0, _plN(i.total) - _plN(i.paidAmount)); });
+    var dena = 0; (LS.get('purchases') || []).forEach(function(p){ if(p.payStatus === 'Pending' || p.payStatus === 'Partial') dena += Math.max(0, _plN(p.totalCost) - _plN(p.paidAmount)); });
+    var line = function(l, v, col, sub){ return '<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--bdr);font-size:12.5px;"><span>'+l+(sub ? '<div style="font-size:10.5px;color:var(--mu);">'+sub+'</div>' : '')+'</span><b style="color:'+col+';">'+fmtNum(v)+'</b></div>'; };
+    cf.innerHTML = '<div class="card" style="margin-bottom:12px;"><div class="card-body" style="padding:12px;font-family:Arial,sans-serif;">'
+      + '<div style="font-size:10px;letter-spacing:1.5px;color:#2e7d32;font-weight:700;">\ud83d\udcb5 PAISA AAYA</div>'
+      + line('Sale ke waqt mila', invInit, '#2e7d32', 'is period ki invoices ka') + line('Payment receipts se mila', rcIn, '#2e7d32', 'baaki vasooli')
+      + '<div style="font-size:10px;letter-spacing:1.5px;color:#c62828;font-weight:700;margin-top:10px;">\ud83d\udcb8 PAISA GAYA</div>'
+      + line('Kharche (expenses + freight)', C.totalExpenses, '#c62828') + line('Suppliers ko payment', supOut, '#c62828') + line('Purchase (seedha paid)', purDirect, '#c62828', 'andaaza')
+      + '<div style="display:flex;justify-content:space-between;padding:11px 8px;margin-top:8px;background:'+(netCash >= 0 ? '#e8f5e9' : '#ffeaea')+';font-weight:800;font-size:14px;"><span>Net Cash ('+(netCash >= 0 ? 'bacha' : 'kam pada')+')</span><span style="color:'+(netCash >= 0 ? '#2e7d32' : '#c62828')+';">'+fmtNum(netCash)+'</span></div>'
+      + '<div style="display:flex;gap:8px;margin-top:10px;"><div onclick="navTo(\'pending\',null)" style="cursor:pointer;flex:1;background:#fff3e0;padding:9px;text-align:center;"><div style="font-size:9.5px;letter-spacing:1px;color:#e65100;font-weight:700;">CUSTOMERS SE LENA</div><div style="font-size:16px;font-weight:800;color:#e65100;">'+fmtNum(lena)+'</div></div>'
+      + '<div onclick="navTo(\'supplierpending\',null)" style="cursor:pointer;flex:1;background:#e3f2fd;padding:9px;text-align:center;"><div style="font-size:9.5px;letter-spacing:1px;color:#1565c0;font-weight:700;">SUPPLIERS KO DENA</div><div style="font-size:16px;font-weight:800;color:#1565c0;">'+fmtNum(dena)+'</div></div></div>'
+      + '<div style="font-size:10.5px;color:var(--mu);margin-top:8px;line-height:1.5;">Lena/Dena abhi tak ka kul baaki hai (period se alag). "Seedha paid purchase" andaaza hai.</div></div></div>';
+  }
+}
+function plItemSet(v){ window._plItemSort = v; window._plItemAll = false; renderPnL(); }
+function plCustSet(v){ window._plCustSort = v; window._plCustAll = false; renderPnL(); }
+function plItemToggleAll(){ window._plItemAll = !window._plItemAll; renderPnL(); }
+function plCustToggleAll(){ window._plCustAll = !window._plCustAll; renderPnL(); }
+
 // ===== END P&L FUNCTIONS =====
 
 // ===== STAFF PERMISSIONS UI FUNCTIONS =====
