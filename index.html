@@ -8248,18 +8248,43 @@ function renderItems(){
   list.innerHTML = html;
 }
 
+// Flexible item search: query ke har word naam/size me kahin bhi (aage-peeche, kisi bhi order me) milna chahiye
+function _itemTokens(q){ return String(q||'').toLowerCase().split(/[^a-z0-9\u0900-\u097f]+/).filter(Boolean); }
+// Generic: query ke saare words text me kahin bhi (kisi bhi order me) milne chahiye
+function _tokHay(hay, q){
+  var toks = _itemTokens(q); if(!toks.length) return true;
+  var h = String(hay||'').toLowerCase(), hk = h.replace(/[^a-z0-9\u0900-\u097f]+/g,'');
+  for(var i=0;i<toks.length;i++){ if(h.indexOf(toks[i])<0 && hk.indexOf(toks[i])<0) return false; }
+  return true;
+}
+function _itemMatchScore(s, toks, ql){
+  var nm = String(s.name||'').toLowerCase();
+  var hay = (nm+' '+String(s.size||'').toLowerCase()+' '+String(s.category||'').toLowerCase());
+  var hayK = hay.replace(/[^a-z0-9\u0900-\u097f]+/g,'');
+  for(var i=0;i<toks.length;i++){ if(hay.indexOf(toks[i])<0 && hayK.indexOf(toks[i])<0) return -1; }
+  if(nm.indexOf(ql)===0) return 0;      // naam shuru se match: sabse upar
+  if(nm.indexOf(ql)>0) return 1;        // poora phrase naam ke beech me
+  return 2;                             // words alag-alag jagah
+}
 function showAC(id, q){
   var ac = document.getElementById('ac-'+id);
   if(!ac) return;
-  var ql = q.toLowerCase();
+  var ql = String(q||'').toLowerCase().trim().replace(/\s+/g,' ');
+  var toks = _itemTokens(ql);
+  if(!toks.length){ ac.classList.remove('show'); _hideACLayer(); return; }
   // Filter out items already in invoice (no duplicates)
   var currentNames = items.filter(function(i){ return i.id !== id; }).map(function(i){ return i.name.toLowerCase(); });
-  var matches = stockItems.filter(function(s){
-    return s.name.toLowerCase().indexOf(ql) === 0 && s.qty > 0 && currentNames.indexOf(s.name.toLowerCase()) === -1;
+  var matches = [];
+  stockItems.forEach(function(s, ix){
+    if(!(s.qty > 0) || currentNames.indexOf(String(s.name||'').toLowerCase()) !== -1) return;
+    var sc = _itemMatchScore(s, toks, ql);
+    if(sc >= 0) matches.push({s:s, sc:sc, ix:ix});
   });
+  matches.sort(function(a,b){ return a.sc - b.sc || a.ix - b.ix; });
+  matches = matches.map(function(m){ return m.s; });
   if(!matches.length){ ac.classList.remove('show'); _hideACLayer(); return; }
   var html = '';
-  matches.slice(0,8).forEach(function(s){
+  matches.slice(0,10).forEach(function(s){
     var n = escH(s.name);
     html += '<div class="ac-item" data-nm="'+n+'" data-pr="'+s.mrp+'" data-iid="'+id+'" onclick="pickAC(this)">';
     html += n + ' <span class="ac-badge">'+s.size+' | Qty:'+s.qty+' | '+fmt(s.mrp)+'</span>';
@@ -10210,10 +10235,11 @@ function onExItemName(id, val){
 
   var box = document.getElementById('retex-ex-sugg-'+id);
   if(!box) return;
-  var q = (val||'').toLowerCase();
+  var q = (val||'').toLowerCase().trim().replace(/\s+/g,' ');
+  var _tk = _itemTokens(q);
   var found = stockItems.filter(function(s){
-    return s.name && (q ? s.name.toLowerCase().indexOf(q)!==-1 : true);
-  }).slice(0,8);
+    return s.name && (!_tk.length || _itemMatchScore(s, _tk, q) >= 0);
+  }).sort(function(a,b){ return (_tk.length?_itemMatchScore(a,_tk,q):0) - (_tk.length?_itemMatchScore(b,_tk,q):0); }).slice(0,8);
   if(!found.length){ box.style.display='none'; return; }
   box.innerHTML = found.map(function(s){
     return '<div class="pur-ac-item" data-n="'+escH(s.name)+'" data-r="'+(s.mrp||0)+'" style="display:flex;justify-content:space-between;padding:8px 10px;cursor:pointer;font-family:Arial,sans-serif;font-size:12.5px;border-bottom:1px solid var(--bdr);">'
@@ -11217,7 +11243,7 @@ function buildSizeOptions(sel){return SIZES.map(function(s){return '<option valu
 
 function renderInventory(){
   var search=(document.getElementById('inv-search')?document.getElementById('inv-search').value:'').toLowerCase();
-  var filtered=stockItems.filter(function(i){return !search||i.name.toLowerCase().indexOf(search)!==-1||i.category.toLowerCase().indexOf(search)!==-1||i.size.toLowerCase().indexOf(search)!==-1;});
+  var filtered=stockItems.filter(function(i){return !search||_tokHay((i.name||'')+' '+(i.category||'')+' '+(i.size||''), search);});
   var ti=document.getElementById('inv-totalItems');if(ti)ti.textContent=stockItems.length;
   var ls=document.getElementById('inv-lowStock');if(ls)ls.textContent=stockItems.filter(function(i){return i.qty<=5;}).length;
   var tv=document.getElementById('inv-totalValue');if(tv)tv.textContent=fmt(stockItems.reduce(function(s,i){return s+(i.qty*i.cost);},0));
@@ -11466,7 +11492,7 @@ function renderDeadStock(){
   stockItems.forEach(function(it){
     if((it.qty||0) <= 0) return;
     if(catV && it.category !== catV) return;
-    if(q && (String(it.name||'')+' '+String(it.size||'')).toLowerCase().indexOf(q) < 0) return;
+    if(q && !_tokHay(String(it.name||'')+' '+String(it.size||'')+' '+String(it.category||''), q)) return;
     var k = String(it.name||'').toLowerCase().trim();
     var sold = lastSold[k] || null;
     var ref = sold;
@@ -13547,12 +13573,12 @@ function searchPurItem(val){
   if(!val || val.length < 1){ box.style.display='none'; return; }
   var q = val.toLowerCase(), seen = {}, found = [];
   purchases.forEach(function(p){
-    if(p.item && p.item.toLowerCase().indexOf(q)===0 && !seen[p.item]){
+    if(p.item && _tokHay(p.item, q) && !seen[p.item]){
       seen[p.item]=true; found.push({name:p.item, rate:p.rate||0});
     }
   });
   stockItems.forEach(function(s){
-    if(s.name.toLowerCase().indexOf(q)===0 && !seen[s.name]){
+    if(_tokHay((s.name||'')+' '+(s.size||''), q) && !seen[s.name]){
       seen[s.name]=true; found.push({name:s.name, rate:s.cost||0});
     }
   });
@@ -17130,7 +17156,7 @@ function renderPurchases(){
   }
 
   var filtered = purchases.filter(function(p){
-    var matchSearch = !search || p.item.toLowerCase().indexOf(search) !== -1 || p.supplier.toLowerCase().indexOf(search) !== -1;
+    var matchSearch = !search || _tokHay((p.item||'')+' '+(p.supplier||''), search);
     var matchMonth = !selMonth || monthKey(p.date) === selMonth;
     return matchSearch && matchMonth;
   });
@@ -17561,6 +17587,17 @@ async function downloadPurchaseDatePDF(date){
 //   - purchases[].advanceAdjusted    (naye purchase me jitna advance adjust hua)
 // Balance hamesha in dono se nikalta hai, isliye edit/delete par bhi plus-minus sahi rehta hai.
 function _supKey(n){ return String(n||'Unknown').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g,'') || 'unknown'; }
+// Order Tracking: supplier ka naam kisi bhi tarah likho (capital/small/space) - agar Supplier Payment/Purchase/Order me pehle se wahi supplier hai to uska original naam use hoga
+function _supCanon(n){
+  var raw = String(n||'').trim().replace(/\s+/g,' ');
+  if(!raw) return raw;
+  var k = _supKey(raw), found = '';
+  var srcs = [(typeof supplierPayments!=='undefined'?supplierPayments:[]), (typeof purchases!=='undefined'?purchases:[]), (typeof purchaseOrders!=='undefined'?purchaseOrders:[])];
+  for(var a=0;a<srcs.length && !found;a++){
+    (srcs[a]||[]).some(function(r){ var nm = String((r&&r.supplier)||'').trim().replace(/\s+/g,' '); if(nm && _supKey(nm)===k){ found = nm; return true; } return false; });
+  }
+  return found || raw;
+}
 function getSupplierAdvance(supplier, excludePurchaseId){
   var k = _supKey(supplier);
   var plus = (supplierPayments||[]).reduce(function(s,r){ return _supKey(r.supplier)===k ? s+(parseFloat(r.advanceAmt)||0) : s; },0);
@@ -19403,7 +19440,7 @@ function exportPurchasePDF(){
   var search = (document.getElementById('pur-search') ? document.getElementById('pur-search').value : '').toLowerCase();
   var selMonth = document.getElementById('pur-month') ? document.getElementById('pur-month').value : '';
   var filtered = purchases.filter(function(p){
-    var matchSearch = !search || p.item.toLowerCase().indexOf(search)!==-1 || p.supplier.toLowerCase().indexOf(search)!==-1;
+    var matchSearch = !search || _tokHay((p.item||'')+' '+(p.supplier||''), search);
     var matchMonth = !selMonth || monthKey(p.date)===selMonth;
     return matchSearch && matchMonth;
   });
@@ -22334,7 +22371,7 @@ function _odReset(){
       if(f==='damage' && !i.hasDmg) return false;
       if(q){
         var hay = ((x.po.supplier||'')+' '+(x.po.city||'')+' '+(x.po.transport||'')+' '+(x.po.lines||[]).map(function(l){ return l.item; }).join(' ')).toLowerCase();
-        if(hay.indexOf(q) < 0) return false;
+        if(!_tokHay(hay, q)) return false;
       }
       return true;
     });
@@ -22779,7 +22816,7 @@ function _odReset(){
     var q = tKey(window._trQ), mth = window._trMonth;
     return trRows().filter(function(r){
       if(mth && r.date.slice(0, 7) !== mth) return false;
-      if(q){ var hay = (r.name+' '+r.supplier+' '+r.city+' '+r.lr).toLowerCase(); if(hay.indexOf(q) < 0) return false; }
+      if(q){ var hay = (r.name+' '+r.supplier+' '+r.city+' '+r.lr).toLowerCase(); if(hay.indexOf(q) < 0 && hay.replace(/\s+/g,'').indexOf(String(q).replace(/\s+/g,'')) < 0) return false; }
       return true;
     });
   }
@@ -22847,7 +22884,7 @@ function _odReset(){
     var q = tKey(window._trQ), mth = window._trMonth;
     var rows = trRows().filter(function(r){
       if(mth && r.date.slice(0, 7) !== mth) return false;
-      if(q){ var hay = (r.name+' '+r.supplier+' '+r.city+' '+r.lr).toLowerCase(); if(hay.indexOf(q) < 0) return false; }
+      if(q){ var hay = (r.name+' '+r.supplier+' '+r.city+' '+r.lr).toLowerCase(); if(hay.indexOf(q) < 0 && hay.replace(/\s+/g,'').indexOf(String(q).replace(/\s+/g,'')) < 0) return false; }
       return true;
     });
     if(!rows.length){
@@ -23102,9 +23139,11 @@ function _odReset(){
         + '<button class="btn btn-gold btn-full" onclick="otCloseModal()">Theek hai</button>');
       return;
     }
-    var sups = {}, items = {};
-    (typeof purchases!=='undefined' ? purchases : []).forEach(function(p){ if(p.supplier) sups[p.supplier] = 1; if(p.item) items[p.item] = 1; });
-    pos().forEach(function(p){ if(p.supplier) sups[p.supplier] = 1; (p.lines||[]).forEach(function(l){ if(l.item) items[l.item] = 1; }); });
+    var sups = {}, items = {}, _supSeen = {};
+    function _addSup(nm){ nm = String(nm||'').trim().replace(/\s+/g,' '); if(!nm) return; var k = _supKey(nm); if(_supSeen[k]) return; _supSeen[k] = 1; sups[nm] = 1; }
+    (typeof supplierPayments!=='undefined' ? supplierPayments : []).forEach(function(r){ _addSup(r.supplier); });
+    (typeof purchases!=='undefined' ? purchases : []).forEach(function(p){ _addSup(p.supplier); if(p.item) items[p.item] = 1; });
+    pos().forEach(function(p){ _addSup(p.supplier); (p.lines||[]).forEach(function(l){ if(l.item) items[l.item] = 1; }); });
     (typeof stockItems!=='undefined' ? stockItems : []).forEach(function(s){ if(s.name) items[s.name] = 1; });
     var dl = '<datalist id="ot-sup-list">'+Object.keys(sups).map(function(k){ return '<option value="'+escH(k)+'">'; }).join('')+'</datalist>'
            + '<datalist id="ot-item-list">'+Object.keys(items).slice(0,400).map(function(k){ return '<option value="'+escH(k)+'">'; }).join('')+'</datalist>';
@@ -23131,7 +23170,7 @@ function _odReset(){
   };
   window.otSaveNew = function(editId){
     if(!canCreate() || (editId && !isAdmin())){ showToast('Sirf Admin / Manager save kar sakta hai'); return; }
-    var sup = (document.getElementById('ot-f-sup').value||'').trim();
+    var sup = _supCanon((document.getElementById('ot-f-sup').value||'').trim());
     var city = (document.getElementById('ot-f-city').value||'').trim();
     var trans = document.getElementById('ot-f-trans').value || '';
     var date = document.getElementById('ot-f-date').value || today();
@@ -23971,7 +24010,7 @@ function gsRender(){
   }
   if(_gsCan('supplierpending')){
     var sm = {};
-    pur.forEach(function(p){ var nm = String(p.supplier||'').trim(); if(!nm) return; var k = nm.toLowerCase(); var o = sm[k] || (sm[k] = {name:nm, n:0}); o.n++; });
+    pur.forEach(function(p){ var nm = String(p.supplier||'').trim(); if(!nm) return; var k = _supKey(nm); var o = sm[k] || (sm[k] = {name:nm, n:0}); o.n++; });
     Object.keys(sm).map(function(k){ return sm[k]; }).filter(function(x){ return hit(x.name); }).slice(0, 4).forEach(function(x){
       out.push({g:'Suppliers', ic:'🏭', t:x.name, s:x.n+' purchase'+(x.n === 1 ? '' : 's'), r:'', page:'supplierpending'});
     });
