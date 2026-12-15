@@ -1199,6 +1199,7 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
       <div class="nav-item" onclick="navTo('profitreport',this)" id="navitem-profitreport"><span class="nav-icon">&#128202;</span>Item Profit</div>
 
       <div class="nav-item" id="navitem-acctledger" onclick="navTo('acctledger',this)"><span class="nav-icon">&#127974;</span>Account Ledger</div>
+      <div class="nav-item" id="navitem-dayclose" onclick="navTo('dayclose',this)"><span class="nav-icon">&#9878;&#65039;</span>Day Close / Tally</div>
       <div class="nav-item" id="navitem-pl" onclick="navTo('pnl',this)"><span class="nav-icon">&#128185;</span>P&amp;L Dashboard</div>
       <div class="nav-sec">Expenses</div>
       <div class="nav-item" onclick="navTo('expenses',this)"><span class="nav-icon">&#128181;</span>Expense Dashboard</div>
@@ -2352,6 +2353,22 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
         </div>
         <div id="al-summary"></div>
         <div id="al-statement"></div>
+      </div>
+
+      <div class="page" id="page-dayclose">
+        <div class="card">
+          <div class="card-head"><div class="card-icon">&#9878;&#65039;</div><div class="card-title">Day Close / Tally</div></div>
+          <div class="card-body">
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button class="btn btn-outline" onclick="dcShift(-1)" style="flex:0 0 auto;padding:9px 13px;">&#9664;</button>
+              <input type="date" id="dc-date" onchange="dcPick(this.value)" style="flex:1;min-width:0;"/>
+              <button class="btn btn-outline" onclick="dcShift(1)" style="flex:0 0 auto;padding:9px 13px;">&#9654;</button>
+              <button class="btn btn-gold" onclick="dcToday()" style="flex:0 0 auto;padding:9px 13px;">Aaj</button>
+            </div>
+            <div style="font-size:11px;color:var(--mu);font-family:Arial,sans-serif;line-height:1.5;margin-top:8px;">Din ka Cash aur UPI/Bank ka hisab app se nikalta hai. Aap gallay ki asli gintee likho &mdash; fark (short/extra) turant dikh jayega.</div>
+          </div>
+        </div>
+        <div id="dc-body"></div>
       </div>
 
       <div class="page" id="page-creditlimit">
@@ -6597,7 +6614,7 @@ function staffCanAccess(page){
   // Settings always blocked for staff
   if(page === 'settings') return false;
   // pnl, profitreport, editlog, loginlog, supplierpay, suppaypreview always blocked for staff
-  if(page === 'pnl' || page === 'profitreport' || page === 'editlog' || page === 'loginlog' || page === 'acctledger' || page === 'creditlimit' || page === 'custledger') return false;
+  if(page === 'pnl' || page === 'profitreport' || page === 'editlog' || page === 'loginlog' || page === 'acctledger' || page === 'dayclose' || page === 'creditlimit' || page === 'custledger') return false;
   if(page === 'supplierpay' || page === 'suppaypreview' || page === 'supplierpending' || page === 'supplierhistory') return false;
   return STAFF_PERMISSIONS[page] !== false; // default allow if not in defs
 }
@@ -7405,7 +7422,7 @@ function navTo(page, el, mi){
   if(pg) pg.classList.add('active');
   if(el) el.classList.add('active');
   currentPage = page;
-  var titles = {custledger:'Customer Ledger', ordertrack:'Order Tracking', creditlimit:'Customer Credit Limits', acctledger:'Account Ledger', dashboard:'Dashboard', packing:'Packing Queue', invoice:'New Invoice', preview:'Invoice Preview', history:'Invoice History', returns:'Return / Exchange', payments:'Payments Ledger', inventory:'Stock Manager', invreport:'Inventory Report', lowlist:'Low Item List', deadstock:'Dead Stock', costing:'Cost Calculator', salesreport:'Sales Report', settings:'Settings', purchases:'Purchase Dashboard', purchaselist:'Purchase Records', supplierpay:'Pay Supplier', supplierpending:'Supplier Pending / Advance', supplierhistory:'Supplier History', suppaypreview:'Supplier Receipt Preview', pending:'Pending Dues', pendingreceipts:'Payment Receipts', pendingnew:'New Payment Receipt', pendingpreview:'Receipt Preview', expenses:'Expense Dashboard', expenselist:'Expense Records', expensenew:'Add Expense', pnl:'P&L Dashboard', editlog:'Edit Audit Log', retexpreview:'Return/Exchange Receipt'};
+  var titles = {dayclose:'Day Close / Tally', custledger:'Customer Ledger', ordertrack:'Order Tracking', creditlimit:'Customer Credit Limits', acctledger:'Account Ledger', dashboard:'Dashboard', packing:'Packing Queue', invoice:'New Invoice', preview:'Invoice Preview', history:'Invoice History', returns:'Return / Exchange', payments:'Payments Ledger', inventory:'Stock Manager', invreport:'Inventory Report', lowlist:'Low Item List', deadstock:'Dead Stock', costing:'Cost Calculator', salesreport:'Sales Report', settings:'Settings', purchases:'Purchase Dashboard', purchaselist:'Purchase Records', supplierpay:'Pay Supplier', supplierpending:'Supplier Pending / Advance', supplierhistory:'Supplier History', suppaypreview:'Supplier Receipt Preview', pending:'Pending Dues', pendingreceipts:'Payment Receipts', pendingnew:'New Payment Receipt', pendingpreview:'Receipt Preview', expenses:'Expense Dashboard', expenselist:'Expense Records', expensenew:'Add Expense', pnl:'P&L Dashboard', editlog:'Edit Audit Log', retexpreview:'Return/Exchange Receipt'};
   var ht = document.getElementById('headerTitle'); if(ht) ht.textContent = titles[page] || page;
   var bb = document.getElementById('backBtn'); if(bb) bb.style.display = pageHistory.length > 0 ? 'flex' : 'none';
   if(page==='invoice'){
@@ -7431,6 +7448,7 @@ function navTo(page, el, mi){
   if(page==='settings') { try{ dsLoadMinQty(); pullDsConfig().catch(function(){}); }catch(e){} loadSettings(); setTimeout(function(){ checkStorageHealth(); updateBackupLabel(); updateDataWindowLabel(); }, 100); }
 
   if(page==='acctledger') ensureFullDataLoaded(renderAcctLedger);
+  if(page==='dayclose') ensureFullDataLoaded(function(){ if(currentPage!=='dayclose') return; renderDayClose(); });
   if(page==='custledger') ensureFullDataLoaded(function(){ if(currentPage!=='custledger') return; renderCustLedgerPage(); });
   if(page==='creditlimit') ensureFullDataLoaded(renderCreditLimits);
   if(page==='ordertrack') ensureFullDataLoaded(renderOrderTrack);
@@ -24031,6 +24049,373 @@ function gsPick(k){
   dashGo(o.page);
   if(o.box && o.fn){ setTimeout(function(){ try{ window[o.fn](); }catch(e){} }, 60); }
 }
+</script>
+<script>
+/* ===== DAY CLOSE / TALLY — roz ka Cash + UPI hisab (Sale vs Purchase vs Expense) ===== */
+(function(){
+  'use strict';
+  var CUR = '';
+  var NAMES = [];
+
+  function arr(k, g){ var a; try{ a = LS.get(k); }catch(e){} return Array.isArray(a) ? a : (Array.isArray(g) ? g : []); }
+  function rnd(n){ return Math.round((Number(n)||0)*100)/100; }
+  function money(n){ n = rnd(n); return '\u20b9' + n.toLocaleString('en-IN', {maximumFractionDigits:2}); }
+  function esc(s){ s = (s==null) ? '' : String(s); return (typeof escH==='function') ? escH(s) : s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function isU(m){ return m==='UPI' || m==='Bank'; }
+  function todayS(){ return nowDate(); }
+  function shiftDay(ds, n){ var p = String(ds).split('-'); return localDateStr(new Date(+p[0], +p[1]-1, +p[2]+n)); }
+  function pretty(ds){
+    var p = String(ds||'').split('-'); if(p.length!==3) return ds||'';
+    var d = new Date(+p[0], +p[1]-1, +p[2]), w = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    return p[2]+'-'+p[1]+'-'+p[0]+' ('+w[d.getDay()]+')';
+  }
+  function short(ds){ var p = String(ds||'').split('-'); return p.length===3 ? (p[2]+'-'+p[1]) : (ds||''); }
+  function S(){ return (typeof SETTINGS!=='undefined' && SETTINGS) ? SETTINGS : {}; }
+  function closes(){ var s = S(); return (s.dayClose && typeof s.dayClose==='object') ? s.dayClose : {}; }
+  function cashBase(){ var v = Number(S().dayCloseCashBase); return isNaN(v) ? 0 : v; }
+  function isAdmin(){ try{ return CURRENT_ROLE === 'admin'; }catch(e){ return false; } }
+
+  // ---------- DATA: har paise ki entry (cash / upi / other) ----------
+  function collect(){
+    var invs = arr('invoices', typeof invoices!=='undefined' ? invoices : []);
+    var recs = arr('pendingPayments', typeof pendingPayments!=='undefined' ? pendingPayments : []);
+    var exps = arr('expenses', typeof expenses!=='undefined' ? expenses : []);
+    var purs = arr('purchases', typeof purchases!=='undefined' ? purchases : []);
+    var sps  = arr('supplierPayments', typeof supplierPayments!=='undefined' ? supplierPayments : []);
+    var rets = arr('returns', typeof returns!=='undefined' ? returns : []);
+    var E = [], invInfo = [], purInfo = [], expInfo = [];
+
+    function add(date, kind, party, ref, ch, inn, out, acct){
+      inn = rnd(inn); out = rnd(out);
+      if(inn <= 0.004 && out <= 0.004) return;
+      E.push({date:date||'', kind:kind, party:party||'', ref:ref||'', ch:ch, inn:(inn>0.004?inn:0), out:(out>0.004?out:0), acct:acct||''});
+    }
+    // Account Ledger jaisa hi hisab (taaki dono jagah same number aaye)
+    var recAll = {};
+    recs.forEach(function(r){ recAll[r.invNo] = (recAll[r.invNo]||0) + (r.paidAmt||0) + (r.discountAmt||0); });
+
+    invs.forEach(function(inv){
+      var coll = 0;
+      if(inv.payStatus !== 'Pending'){
+        var ip = (inv.payStatus==='Paid' && !inv.paidAmount) ? (inv.total||0) : (inv.paidAmount||0);
+        var base = ip - (recAll[inv.invNo]||0);
+        var cash = 0, upi = 0, oth = 0;
+        if(inv.payMode === 'Split'){ upi = Number(inv.upiAmt)||0; cash = base - upi; }
+        else if(isU(inv.payMode)) upi = base;
+        else if(inv.payMode === 'Cash') cash = base;
+        else oth = base;
+        if(cash < 0.004) cash = 0; if(upi < 0.004) upi = 0; if(oth < 0.004) oth = 0;
+        coll = cash + upi + oth;
+        add(inv.invDate, 'Sale', inv.custName, inv.invNo, 'cash', cash, 0);
+        add(inv.invDate, 'Sale', inv.custName, inv.invNo, 'upi',  upi,  0, inv.recvAcct);
+        add(inv.invDate, 'Sale', inv.custName, inv.invNo, 'other',oth,  0);
+      }
+      invInfo.push({date:inv.invDate||'', total:Number(inv.total)||0, coll:coll});
+    });
+
+    recs.forEach(function(r){
+      var amt = r.paidAmt||0, c = 0, u = 0, o = 0;
+      if(r.payMode === 'Split'){ c = Number(r.cashAmt)||0; u = Number(r.upiAmt)||0; }
+      else if(r.payMode === 'Cash') c = amt;
+      else if(isU(r.payMode)) u = amt;
+      else o = amt;
+      var ref = (r.receiptNo||'') + (r.invNo ? ' (Inv '+r.invNo+')' : '');
+      add(r.date, 'Receipt', r.custName, ref, 'cash', c, 0);
+      add(r.date, 'Receipt', r.custName, ref, 'upi',  u, 0, r.recvAcct);
+      add(r.date, 'Receipt', r.custName, ref, 'other',o, 0);
+    });
+
+    rets.forEach(function(r){
+      var amt = Number(r.diffAmount)||0; if(amt <= 0.004) return;
+      var ch = isU(r.payMode) ? 'upi' : 'cash';
+      var ref = r.retNo || r.invNo || '';
+      if(r.diffType === 'Extra Payment') add(r.date, 'Return', r.custName, ref, ch, amt, 0, r.recvAcct);
+      else if(r.diffType === 'Refund')   add(r.date, 'Return', r.custName, ref, ch, 0, amt, r.recvAcct);
+    });
+
+    purs.forEach(function(p){
+      var amt = (p.directPaidAmount!=null) ? p.directPaidAmount : (p.paidAmount||0);
+      var m = p.payMode, ch = (m==='Cash') ? 'cash' : (isU(m) ? 'upi' : 'other');
+      add(p.date, 'Purchase', p.supplier, p.item, ch, 0, amt, p.recvAcct);
+      purInfo.push({date:p.date||'', total:Number(p.totalCost)||0, paid:Math.max(0, Number(amt)||0)});
+    });
+
+    sps.forEach(function(sp){
+      var amt = sp.amount||0, c = 0, u = 0, o = 0;
+      if(sp.payMode === 'Split'){ c = Number(sp.cashAmt)||0; u = Number(sp.upiAmt)||0; }
+      else if(sp.payMode === 'Cash') c = amt;
+      else if(isU(sp.payMode)) u = amt;
+      else o = amt;
+      var ref = (sp.spNo||'') + (sp.ref ? ' ('+sp.ref+')' : '');
+      add(sp.date, 'Supplier', sp.supplier, ref, 'cash', 0, c);
+      add(sp.date, 'Supplier', sp.supplier, ref, 'upi',  0, u, sp.recvAcct);
+      add(sp.date, 'Supplier', sp.supplier, ref, 'other',0, o);
+    });
+
+    exps.forEach(function(e){
+      var amt = Number(e.amount)||0, m = e.payMode;
+      var ch = (m==='Cash') ? 'cash' : (isU(m) ? 'upi' : 'other');
+      add(e.date, 'Expense', (e.desc && e.desc!==e.category) ? e.desc : '', e.category, ch, 0, amt, e.recvAcct);
+      expInfo.push({date:e.date||'', amt:amt});
+    });
+
+    return {E:E, invInfo:invInfo, purInfo:purInfo, expInfo:expInfo};
+  }
+
+  function lastBefore(D, test){
+    var c = closes(), best = '';
+    Object.keys(c).forEach(function(k){ if(k < D && k > best && c[k] && test(c[k])) best = k; });
+    return best;
+  }
+  function cashOpening(src, D){
+    var P = lastBefore(D, function(r){ return typeof r.cash === 'number'; });
+    var open = P ? closes()[P].cash : cashBase();
+    src.E.forEach(function(e){
+      if(e.ch !== 'cash' || e.date >= D) return;
+      if(P && e.date <= P) return;
+      open += e.inn - e.out;
+    });
+    return {val:rnd(open), from:P};
+  }
+  function acctData(D){
+    if(typeof window.acctLedgerDayData !== 'function') return null;
+    try{ return window.acctLedgerDayData(D); }catch(e){ console.error('[DayClose] acctLedgerDayData', e); return null; }
+  }
+  function acctOpening(name, D, curRow){
+    var P = lastBefore(D, function(r){ return r.accts && typeof r.accts[name] === 'number'; });
+    if(!P) return {val:curRow.opening, from:''};
+    var pd = acctData(P), prow = null;
+    (pd||[]).forEach(function(a){ if(a.name === name) prow = a; });
+    if(!prow) return {val:curRow.opening, from:''};
+    return {val:rnd(closes()[P].accts[name] + (curRow.opening - prow.closing)), from:P};
+  }
+
+  // ---------- HTML helpers ----------
+  function diffInfo(exp, v){ if(v===''||v==null||isNaN(Number(v))) return null; return rnd(Number(v) - exp); }
+  function diffHtml(exp, v){
+    var d = diffInfo(exp, v);
+    if(d === null) return '<span style="color:#888;">Gintee / balance daalein</span>';
+    if(Math.abs(d) < 0.005) return '<span style="color:#2e7d32;font-weight:700;">&#9989; Tally match</span>';
+    if(d < 0) return '<span style="color:#c62828;font-weight:700;">&#10060; Short '+money(-d)+' (paisa kam hai)</span>';
+    return '<span style="color:#e65100;font-weight:700;">&#9888;&#65039; Extra '+money(d)+' (paisa zyada hai)</span>';
+  }
+  var F = 'font-family:Arial,sans-serif;';
+  var BOX = 'background:#fff;border:1px solid var(--bdr);margin-bottom:10px;'+F;
+  function head(t, clr){ return '<div style="padding:9px 12px;font-weight:800;font-size:13px;border-bottom:1px solid var(--bdr);border-left:4px solid '+clr+';">'+t+'</div>'; }
+  function row(l, v, o){
+    o = o || {};
+    return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 12px;font-size:13px;'+(o.bold?'font-weight:800;':'')+(o.bg?'background:'+o.bg+';':'')+'border-bottom:1px solid #f1f1f1;"><span>'+l+'</span><span style="'+(o.clr?'color:'+o.clr+';':'')+'white-space:nowrap;">'+v+'</span></div>';
+  }
+  function cell(inn, out){
+    var h = '';
+    if(inn > 0.004) h += '<div style="color:#2e7d32;font-weight:700;">+'+money(inn)+'</div>';
+    if(out > 0.004) h += '<div style="color:#c62828;font-weight:700;">&minus;'+money(out)+'</div>';
+    return h || '<span style="color:#bbb;">-</span>';
+  }
+
+  // ---------- MAIN RENDER ----------
+  window.renderDayClose = function(){
+    var body = document.getElementById('dc-body'); if(!body) return;
+    if(!CUR) CUR = todayS();
+    var di = document.getElementById('dc-date'); if(di) di.value = CUR;
+    var D = CUR, src;
+    try{ src = collect(); }catch(err){
+      console.error('[DayClose]', err);
+      body.innerHTML = '<div style="'+BOX+'padding:14px;color:#c62828;font-size:12px;">Data load nahi ho paya: '+esc(err && err.message)+'</div>';
+      return;
+    }
+    var saved = closes()[D] || null;
+    var dayE = src.E.filter(function(e){ return e.date === D; });
+
+    // --- Sale vs Purchase vs Expense strip ---
+    var saleTot = 0, saleN = 0, udhar = 0, purTot = 0, purPaid = 0, expTot = 0;
+    src.invInfo.forEach(function(i){ if(i.date!==D) return; saleTot += i.total; saleN++; udhar += Math.max(0, i.total - i.coll); });
+    src.purInfo.forEach(function(p){ if(p.date!==D) return; purTot += p.total; purPaid += p.paid; });
+    src.expInfo.forEach(function(x){ if(x.date===D) expTot += x.amt; });
+    var purUdhar = Math.max(0, purTot - purPaid);
+    function stat(lbl, val, clr){
+      return '<div style="flex:1;min-width:0;background:#fff;border:1px solid var(--bdr);border-top:3px solid '+clr+';padding:7px 8px;'+F+'"><div style="font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--mu);">'+lbl+'</div><div style="font-size:14px;font-weight:800;margin-top:2px;">'+money(val)+'</div></div>';
+    }
+    var h = '<div style="display:flex;gap:6px;margin-bottom:6px;">'+stat('Sale ('+saleN+' bill)', saleTot, '#1565c0')+stat('Sale me udhar', udhar, '#e65100')+'</div>'
+          + '<div style="display:flex;gap:6px;margin-bottom:10px;">'+stat('Purchase', purTot, '#6a1b9a')+stat('Purchase udhar', purUdhar, '#ad1457')+stat('Expense', expTot, '#c62828')+'</div>';
+
+    // --- Cash / UPI table (kind-wise) ---
+    var kinds = [['Sale','&#129534; Sale (billing par mila)'],['Receipt','&#128179; Purani baaki ki vasooli'],['Return','&#8617; Return / Exchange'],['Purchase','&#128666; Purchase (paid)'],['Supplier','&#128176; Supplier payment'],['Expense','&#128184; Expense']];
+    var T = {cash:{i:0,o:0}, upi:{i:0,o:0}, other:{i:0,o:0}};
+    var th = 'style="text-align:right;padding:6px 8px;font-size:10px;letter-spacing:.5px;text-transform:uppercase;background:#1a3a2a;color:#fff;"';
+    var td = 'style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;vertical-align:top;font-size:12px;"';
+    var t = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;'+F+'min-width:300px;"><thead><tr><th style="text-align:left;padding:6px 8px;font-size:10px;letter-spacing:.5px;text-transform:uppercase;background:#1a3a2a;color:#fff;">Detail</th><th '+th+'>Cash</th><th '+th+'>UPI / Bank</th></tr></thead><tbody>';
+    kinds.forEach(function(k){
+      var a = {cash:{i:0,o:0}, upi:{i:0,o:0}};
+      dayE.forEach(function(e){ if(e.kind!==k[0] || !a[e.ch]) return; a[e.ch].i += e.inn; a[e.ch].o += e.out; });
+      ['cash','upi'].forEach(function(c){ T[c].i += a[c].i; T[c].o += a[c].o; });
+      t += '<tr><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:12px;">'+k[1]+'</td><td '+td+'>'+cell(a.cash.i,a.cash.o)+'</td><td '+td+'>'+cell(a.upi.i,a.upi.o)+'</td></tr>';
+    });
+    dayE.forEach(function(e){ if(e.ch==='other'){ T.other.i += e.inn; T.other.o += e.out; } });
+    var tr = function(lbl, c, u, bg, clr){ return '<tr style="background:'+bg+';font-weight:800;"><td style="padding:7px 8px;font-size:12px;">'+lbl+'</td><td style="padding:7px 8px;text-align:right;font-size:12px;color:'+clr+';">'+c+'</td><td style="padding:7px 8px;text-align:right;font-size:12px;color:'+clr+';">'+u+'</td></tr>'; };
+    t += tr('Total IN', money(T.cash.i), money(T.upi.i), '#e8f5e9', '#2e7d32');
+    t += tr('Total OUT', money(T.cash.o), money(T.upi.o), '#ffebee', '#c62828');
+    t += tr('Net (IN &minus; OUT)', money(T.cash.i-T.cash.o), money(T.upi.i-T.upi.o), '#e8eaf6', '#1a237e');
+    t += '</tbody></table></div>';
+    h += '<div style="'+BOX+'">'+head('&#128202; Aaj ka Hisab &mdash; Sale vs Purchase vs Expense', '#1a3a2a')+t+'</div>';
+
+    var warn = '';
+    if(T.other.i > 0.004 || T.other.o > 0.004){
+      warn += '<div style="background:#fff8e1;border:1px solid #ffe082;padding:8px 12px;margin-bottom:10px;font-size:12px;'+F+'">&#9888;&#65039; Cheque / dusre mode ki entries: IN '+money(T.other.i)+', OUT '+money(T.other.o)+' &mdash; ye Cash/UPI tally me nahi judti, apne hisab se check karein.</div>';
+    }
+
+    // --- CASH tally ---
+    var co = cashOpening(src, D);
+    var cIn = 0, cOut = 0;
+    dayE.forEach(function(e){ if(e.ch==='cash'){ cIn += e.inn; cOut += e.out; } });
+    var cashExp = rnd(co.val + cIn - cOut);
+    var cashVal = (saved && typeof saved.cash==='number') ? String(saved.cash) : '';
+    var ch = row('Opening cash '+(co.from ? '<span style="font-size:10px;color:var(--mu);">('+esc(short(co.from))+' ki gintee se)</span>' : '<span style="font-size:10px;color:var(--mu);">(starting cash se)</span>'), money(co.val))
+      + row('+ Cash IN (sale / vasooli)', money(cIn), {clr:'#2e7d32'})
+      + row('&minus; Cash OUT (purchase / supplier / expense / refund)', money(cOut), {clr:'#c62828'})
+      + row('Expected Closing (gallay me honi chahiye)', money(cashExp), {bold:true, bg:'#e8eaf6', clr:'#1a237e'})
+      + '<div style="padding:10px 12px;"><label style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--mu);display:block;margin-bottom:4px;">Gallay me asli cash (gin kar)</label>'
+      + '<input type="number" step="0.01" inputmode="decimal" class="dc-act" id="dc-cash-act" data-exp="'+cashExp+'" value="'+esc(cashVal)+'" oninput="dcLive()" placeholder="Jitna cash gina wo likhein" style="width:100%;padding:10px;border:1px solid var(--bdr);font-size:15px;'+F+'"/>'
+      + '<div id="dc-cash-act-d" style="margin-top:6px;font-size:12px;"></div></div>';
+    // cash detail
+    var cashRows = dayE.filter(function(e){ return e.ch==='cash'; });
+    var det = '';
+    if(cashRows.length){
+      det = '<details style="border-top:1px solid #eee;"><summary style="padding:8px 12px;font-size:12px;cursor:pointer;color:#1a237e;font-weight:700;">Cash entries dekhein ('+cashRows.length+')</summary><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;min-width:360px;">';
+      cashRows.forEach(function(e){
+        det += '<tr><td style="padding:5px 8px;border-bottom:1px solid #f1f1f1;"><b>'+esc(e.kind)+'</b><div style="color:#555;">'+esc(e.party||'-')+'</div></td><td style="padding:5px 8px;border-bottom:1px solid #f1f1f1;color:#555;">'+esc(e.ref||'-')+'</td><td style="padding:5px 8px;border-bottom:1px solid #f1f1f1;text-align:right;white-space:nowrap;">'+(e.inn?'<span style="color:#2e7d32;font-weight:700;">+'+money(e.inn)+'</span>':'<span style="color:#c62828;font-weight:700;">&minus;'+money(e.out)+'</span>')+'</td></tr>';
+      });
+      det += '</table></div></details>';
+    }
+    h += warn + '<div style="'+BOX+'">'+head('&#128181; CASH Tally', '#2e7d32')+ch+det+'</div>';
+
+    NAMES = [];
+
+    // --- Overall + Save ---
+    h += '<div id="dc-overall" style="margin-bottom:10px;"></div>';
+    var admin = isAdmin();
+    h += '<div style="'+BOX+'padding:10px 12px;">'
+      + '<label style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--mu);display:block;margin-bottom:4px;">Note (fark ki wajah, optional)</label>'
+      + '<input type="text" id="dc-note" value="'+esc(saved && saved.note || '')+'" placeholder="Jaise: 500 ka udhar rakha / chai wale ko diya" style="width:100%;padding:10px;border:1px solid var(--bdr);font-size:13px;'+F+'"/>'
+      + (admin ? '<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-green" style="flex:1;" onclick="dcSave()">&#128190; Day Close Save</button>'+(saved ? '<button class="btn btn-outline" style="flex:0 0 auto;" onclick="dcClear()">Hatao</button>' : '')+'</div>' : '<div style="margin-top:8px;font-size:11px;color:var(--mu);">Save sirf Admin kar sakta hai.</div>')
+      + (saved ? '<div style="margin-top:8px;font-size:11px;color:#2e7d32;">&#9989; Saved: '+esc(new Date(saved.at||0).toLocaleString('en-IN'))+'</div>' : '')
+      + '</div>';
+
+    // --- Missing days (pichle 7 din) ---
+    var dates = {}; src.E.forEach(function(e){ if(e.date) dates[e.date] = 1; });
+    var miss = [], t0 = todayS();
+    for(var i = 0; i <= 7; i++){ var dd = shiftDay(t0, -i); if(dates[dd] && !closes()[dd]) miss.push(dd); }
+    if(miss.length){
+      h += '<div style="background:#fff8e1;border:1px solid #ffe082;padding:9px 12px;margin-bottom:10px;font-size:12px;'+F+'">&#128197; <b>In dino ka tally save nahi hua:</b><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">'
+        + miss.map(function(m){ return '<button class="btn btn-outline" style="padding:5px 10px;font-size:11px;" onclick="dcGo(\''+m+'\')">'+esc(short(m))+'</button>'; }).join('')
+        + '</div></div>';
+    }
+
+    // --- History ---
+    var keys = Object.keys(closes()).sort().reverse().slice(0, 10);
+    if(keys.length){
+      var hh = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;min-width:320px;"><thead><tr style="background:#f5f5f5;"><th style="text-align:left;padding:6px 8px;">Date</th><th style="text-align:right;padding:6px 8px;">Cash fark</th></tr></thead><tbody>';
+      keys.forEach(function(k){
+        var r = closes()[k] || {};
+        var f = function(x){ if(typeof x !== 'number') return '<span style="color:#bbb;">-</span>'; if(Math.abs(x) < 0.005) return '<span style="color:#2e7d32;font-weight:700;">&#10003; match</span>'; return '<span style="color:'+(x<0?'#c62828':'#e65100')+';font-weight:700;">'+(x<0?'&minus;':'+')+money(Math.abs(x))+'</span>'; };
+        hh += '<tr style="cursor:pointer;" onclick="dcGo(\''+k+'\')"><td style="padding:6px 8px;border-bottom:1px solid #eee;">'+esc(pretty(k))+(r.note?'<div style="color:#777;">'+esc(r.note)+'</div>':'')+'</td><td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;">'+f(r.cashDiff)+'</td></tr>';
+      });
+      hh += '</tbody></table></div>';
+      h += '<div style="'+BOX+'">'+head('&#128218; Pichle Day Close (tap karke kholein)', '#555')+hh+'</div>';
+    }
+
+    // --- Starting cash (admin) ---
+    if(admin){
+      h += '<div style="'+BOX+'padding:10px 12px;"><div style="font-size:11px;color:var(--mu);margin-bottom:6px;line-height:1.5;">Starting Cash (jis din se app me tally shuru kiya, uss se pehle gallay me jitna cash tha). Pehli baar ke liye hi chahiye; uske baad pichle din ki gintee se aage badhta hai.</div>'
+        + '<div style="display:flex;gap:8px;"><input type="number" step="0.01" inputmode="decimal" id="dc-cashbase" value="'+(cashBase()||'')+'" placeholder="0" style="flex:1;padding:9px;border:1px solid var(--bdr);font-size:14px;'+F+'"/><button class="btn btn-outline" onclick="dcSaveBase()">Save</button></div></div>';
+    }
+    body.innerHTML = h;
+    window.dcLive();
+  };
+
+  // ---------- live diff ----------
+  window.dcLive = function(){
+    var inputs = document.querySelectorAll('#dc-body .dc-act');
+    var n = 0, sum = 0, bad = 0, cashD = null, upiD = 0, upiN = 0;
+    Array.prototype.forEach.call(inputs, function(inp){
+      var exp = Number(inp.getAttribute('data-exp')) || 0;
+      var out = document.getElementById(inp.id + '-d');
+      if(out) out.innerHTML = diffHtml(exp, inp.value);
+      var d = diffInfo(exp, inp.value);
+      if(d === null) return;
+      n++; sum += d; if(Math.abs(d) >= 0.005) bad++;
+      if(inp.id === 'dc-cash-act') cashD = d; else { upiD += d; upiN++; }
+    });
+    var ov = document.getElementById('dc-overall'); if(!ov) return;
+    if(!n){ ov.innerHTML = ''; return; }
+    sum = rnd(sum);
+    var ok = (bad === 0);
+    var clr = ok ? '#2e7d32' : (sum < 0 ? '#c62828' : '#e65100');
+    ov.innerHTML = '<div style="background:#fff;border:1px solid var(--bdr);border-left:5px solid '+clr+';padding:12px 14px;'+F+'">'
+      + '<div style="font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--mu);">Aaj ka Result ('+n+' jagah ginti)</div>'
+      + '<div style="font-size:17px;font-weight:800;color:'+clr+';margin-top:3px;">'+(ok ? '&#9989; Sab tally ho gaya' : (sum < 0 ? '&#10060; Kul Short '+money(-sum) : (sum > 0 ? '&#9888;&#65039; Kul Extra '+money(sum) : '&#9888;&#65039; '+bad+' jagah fark (aapas me barabar)')))+'</div>'
+      + (ok ? '' : '<div style="font-size:12px;color:#555;margin-top:4px;line-height:1.5;">Upar jis box me Short/Extra dikh raha hai, uski entries kholkar check karein. Bina account wali UPI entry aur galat mode (Cash/UPI) sabse common wajah hain.</div>')
+      + '</div>';
+  };
+
+  // ---------- save / clear ----------
+  function val(id){ var e = document.getElementById(id); return e ? String(e.value).trim() : ''; }
+  window.dcSave = function(){
+    if(!isAdmin()){ showToast('Sirf Admin save kar sakta hai'); return; }
+    var D = CUR, rec = {at:Date.now(), role:'admin', accts:{}};
+    var cv = val('dc-cash-act'), counted = 0, cashD = 0, upiD = 0, upiExp = 0;
+    var ci = document.getElementById('dc-cash-act');
+    if(cv !== '' && !isNaN(Number(cv))){
+      rec.cash = rnd(Number(cv)); counted++;
+      rec.cashExp = rnd(Number(ci.getAttribute('data-exp')));
+      rec.cashDiff = rnd(rec.cash - rec.cashExp);
+    }
+    var upiCounted = 0;
+    NAMES.forEach(function(nm, i){
+      var inp = document.getElementById('dc-acct-'+i); if(!inp) return;
+      var v = String(inp.value).trim(); if(v === '' || isNaN(Number(v))) return;
+      var exp = Number(inp.getAttribute('data-exp')) || 0;
+      rec.accts[nm] = rnd(Number(v)); counted++; upiCounted++;
+      upiD += (Number(v) - exp); upiExp += exp;
+    });
+    if(!counted){ showToast('Kam se kam ek gintee / balance likhein'); return; }
+    if(upiCounted) rec.upiDiff = rnd(upiD);
+    var note = val('dc-note'); if(note) rec.note = note.slice(0, 200);
+    if(!S().dayClose || typeof S().dayClose !== 'object') SETTINGS.dayClose = {};
+    SETTINGS.dayClose[D] = rec;
+    // sirf pichle ~400 din rakho
+    var ks = Object.keys(SETTINGS.dayClose).sort();
+    while(ks.length > 400){ delete SETTINGS.dayClose[ks.shift()]; }
+    LS.sync('settings', SETTINGS);
+    showToast('\u2705 Day Close save ho gaya');
+    window.renderDayClose();
+  };
+  window.dcClear = function(){
+    if(!isAdmin()) return;
+    if(!confirm(pretty(CUR) + ' ka saved Day Close hata dein?')) return;
+    if(SETTINGS.dayClose && SETTINGS.dayClose[CUR]){
+      delete SETTINGS.dayClose[CUR];
+      LS.sync('settings', SETTINGS);
+    }
+    showToast('Day Close hata diya');
+    window.renderDayClose();
+  };
+  window.dcSaveBase = function(){
+    if(!isAdmin()){ showToast('Sirf Admin badal sakta hai'); return; }
+    var raw = val('dc-cashbase'), n = raw === '' ? 0 : Number(raw);
+    if(isNaN(n)){ showToast('Sahi amount likhein'); return; }
+    if(n === 0) delete SETTINGS.dayCloseCashBase; else SETTINGS.dayCloseCashBase = rnd(n);
+    LS.sync('settings', SETTINGS);
+    showToast('\u2705 Starting cash save ho gaya');
+    window.renderDayClose();
+  };
+
+  // ---------- date nav ----------
+  window.dcGo = function(ds){ if(!ds) return; CUR = ds; window.renderDayClose(); var ca = document.getElementById('contentArea'); if(ca) ca.scrollTo(0, 0); };
+  window.dcPick = function(ds){ if(ds) { CUR = ds; window.renderDayClose(); } };
+  window.dcShift = function(n){ CUR = shiftDay(CUR || todayS(), n); window.renderDayClose(); };
+  window.dcToday = function(){ CUR = todayS(); window.renderDayClose(); };
+})();
 </script>
 </body>
 </html>
