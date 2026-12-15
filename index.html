@@ -24236,8 +24236,7 @@ function gsPick(k){
     function stat(lbl, val, clr){
       return '<div style="flex:1;min-width:0;background:#fff;border:1px solid var(--bdr);border-top:3px solid '+clr+';padding:7px 8px;'+F+'"><div style="font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--mu);">'+lbl+'</div><div style="font-size:14px;font-weight:800;margin-top:2px;">'+money(val)+'</div></div>';
     }
-    var h = '<div style="display:flex;gap:6px;margin-bottom:6px;">'+stat('Sale ('+saleN+' bill)', saleTot, '#1565c0')+stat('Sale me udhar', udhar, '#e65100')+'</div>'
-          + '<div style="display:flex;gap:6px;margin-bottom:10px;">'+stat('Purchase', purTot, '#6a1b9a')+stat('Purchase udhar', purUdhar, '#ad1457')+stat('Expense', expTot, '#c62828')+'</div>';
+    var h = '';
 
     // --- Cash / UPI table (kind-wise) ---
     var kinds = [['Sale','&#129534; Sale (billing par mila)'],['Receipt','&#128179; Purani baaki ki vasooli'],['Return','&#8617; Return / Exchange'],['Purchase','&#128666; Purchase (paid)'],['Supplier','&#128176; Supplier payment'],['Expense','&#128184; Expense']];
@@ -24270,7 +24269,7 @@ function gsPick(k){
     dayE.forEach(function(e){ if(e.ch==='cash'){ cIn += e.inn; cOut += e.out; } });
     var cashExp = rnd(co.val + cIn - cOut);
     var cashVal = (saved && typeof saved.cash==='number') ? String(saved.cash) : '';
-    var ch = row('Opening cash '+(co.from ? '<span style="font-size:10px;color:var(--mu);">('+esc(short(co.from))+' ki gintee se)</span>' : '<span style="font-size:10px;color:var(--mu);">(starting cash se)</span>'), money(co.val))
+    var ch = ''
       + row('+ Cash IN (sale / vasooli)', money(cIn), {clr:'#2e7d32'})
       + row('&minus; Cash OUT (purchase / supplier / expense / refund)', money(cOut), {clr:'#c62828'})
       + row('Expected Closing (gallay me honi chahiye)', money(cashExp), {bold:true, bg:'#e8eaf6', clr:'#1a237e'})
@@ -24324,11 +24323,6 @@ function gsPick(k){
       h += '<div style="'+BOX+'">'+head('&#128218; Pichle Day Close (tap karke kholein)', '#555')+hh+'</div>';
     }
 
-    // --- Starting cash (admin) ---
-    if(admin){
-      h += '<div style="'+BOX+'padding:10px 12px;"><div style="font-size:11px;color:var(--mu);margin-bottom:6px;line-height:1.5;">Starting Cash (jis din se app me tally shuru kiya, uss se pehle gallay me jitna cash tha). Pehli baar ke liye hi chahiye; uske baad pichle din ki gintee se aage badhta hai.</div>'
-        + '<div style="display:flex;gap:8px;"><input type="number" step="0.01" inputmode="decimal" id="dc-cashbase" value="'+(cashBase()||'')+'" placeholder="0" style="flex:1;padding:9px;border:1px solid var(--bdr);font-size:14px;'+F+'"/><button class="btn btn-outline" onclick="dcSaveBase()">Save</button></div></div>';
-    }
     body.innerHTML = h;
     window.dcLive();
   };
