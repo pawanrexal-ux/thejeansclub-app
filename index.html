@@ -24264,10 +24264,9 @@ function gsPick(k){
     }
 
     // --- CASH tally ---
-    var co = cashOpening(src, D);
     var cIn = 0, cOut = 0;
     dayE.forEach(function(e){ if(e.ch==='cash'){ cIn += e.inn; cOut += e.out; } });
-    var cashExp = rnd(co.val + cIn - cOut);
+    var cashExp = rnd(cIn - cOut);
     var cashVal = (saved && typeof saved.cash==='number') ? String(saved.cash) : '';
     var ch = ''
       + row('+ Cash IN (sale / vasooli)', money(cIn), {clr:'#2e7d32'})
