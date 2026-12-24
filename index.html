@@ -1337,7 +1337,7 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
               <div style="font-size:11px;font-weight:700;color:var(--g);margin-bottom:8px;font-family:Arial,sans-serif;">Split Amount: <span id="split-total-hint" style="color:#546e7a;font-weight:600;"></span></div>
               <div class="row2">
                 <div><label style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--mu);display:block;margin-bottom:4px;font-family:Arial,sans-serif;">Cash (&#8377;)</label><input type="number" id="cashAmt" placeholder="0" inputmode="numeric" oninput="onCashAmtChange()"/></div>
-                <div><label style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--mu);display:block;margin-bottom:4px;font-family:Arial,sans-serif;">UPI (&#8377;)</label><input type="number" id="upiAmt" placeholder="0" inputmode="numeric"/></div>
+                <div><label style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--mu);display:block;margin-bottom:4px;font-family:Arial,sans-serif;">UPI (&#8377;)</label><input type="number" id="upiAmt" placeholder="0" inputmode="numeric" oninput="onUpiAmtChange()"/></div>
               </div>
             </div>
             <!-- PARTIAL section (shown when Status = Partial) -->
@@ -8458,6 +8458,7 @@ function onCashAmtChange(){
   var net = Math.round((Math.max(sub-disc, 0) + totalGst)*100)/100;
   var ca = parseFloat(document.getElementById('cashAmt').value)||0;
   var uaEl = document.getElementById('upiAmt');
+  if(uaEl) uaEl.style.borderColor = '';
   // Auto-fill UPI as remainder
   var upiVal = Math.round(Math.max(net-ca, 0)*100)/100;
   if(uaEl) uaEl.value = upiVal > 0 ? upiVal.toFixed(0) : '';
@@ -8469,6 +8470,26 @@ function onCashAmtChange(){
     if(uaEl) uaEl.value = '0';
   } else {
     if(cashInput) cashInput.style.borderColor = '';
+  }
+}
+
+// UPI bharne par Cash = Total - UPI (onCashAmtChange ka ulta)
+function onUpiAmtChange(){
+  var sub = items.reduce(function(s,i){return s+(i.qty*i.price);},0);
+  var disc = parseFloat(document.getElementById('discount').value)||0;
+  var totalGst = calcTotalGst(items, disc);
+  var net = Math.round((Math.max(sub-disc, 0) + totalGst)*100)/100;
+  var upiInput = document.getElementById('upiAmt');
+  var cashInput = document.getElementById('cashAmt');
+  var ua = parseFloat(upiInput.value)||0;
+  var cashVal = Math.round(Math.max(net-ua, 0)*100)/100;
+  cashInput.value = cashVal > 0 ? cashVal.toFixed(0) : '';
+  cashInput.style.borderColor = '';
+  if(ua > net){
+    upiInput.style.borderColor = '#d32f2f';
+    cashInput.value = '0';
+  } else {
+    upiInput.style.borderColor = '';
   }
 }
 
