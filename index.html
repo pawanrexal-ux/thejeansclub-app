@@ -2856,8 +2856,10 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
   <span class="pl-section-tag">📅 Din-wise sale &amp; profit</span>
   <div id="pl-days"></div>
   <span class="pl-section-tag">🏆 Item-wise profit</span>
+  <input type="search" class="search-box" id="pl-item-q" placeholder="🔍 Item ka naam likhein..." autocomplete="off" oninput="plItemSearch(this.value)" style="width:100%;box-sizing:border-box;margin-bottom:8px;"/>
   <div id="pl-items"></div>
   <span class="pl-section-tag">👥 Customer-wise</span>
+  <input type="search" class="search-box" id="pl-cust-q" placeholder="🔍 Customer ka naam likhein..." autocomplete="off" oninput="plCustSearch(this.value)" style="width:100%;box-sizing:border-box;margin-bottom:8px;"/>
   <div id="pl-custs"></div>
   <span class="pl-section-tag">💵 Cash flow (paisa aaya / gaya)</span>
   <div id="pl-cash"></div>
@@ -20943,14 +20945,16 @@ function plPro(C){
     else if(s === 'low') L = L.filter(function(x){ return !x.noCost; }).sort(function(a, b){ return a.margin - b.margin; });
     else L.sort(function(a, b){ return b.qty - a.qty; });
     var tab = function(v, t){ var on = s === v; return '<button onclick="plItemSet(\''+v+'\')" style="flex:1;padding:8px 4px;font-size:11px;font-weight:700;border:1px solid '+(on ? '#0d2818' : 'var(--bdr)')+';background:'+(on ? '#0d2818' : '#fff')+';color:'+(on ? '#f3e2b0' : 'var(--t2)')+';cursor:pointer;">'+t+'</button>'; };
-    var shown = window._plItemAll ? L : L.slice(0, 8);
+    // search: box khaali ho to pehle jaisa, warna saare matches dikhao
+    var q = String((document.getElementById('pl-item-q')||{}).value || '').trim().toLowerCase();
+    var shown = q ? L.filter(function(x){ return String(x.name||'').toLowerCase().indexOf(q) !== -1; }) : (window._plItemAll ? L : L.slice(0, 8));
     it.innerHTML = '<div class="card" style="margin-bottom:12px;"><div class="card-body" style="padding:12px;font-family:Arial,sans-serif;"><div style="display:flex;margin-bottom:8px;">'+tab('profit', '\ud83d\udcb0 Zyada profit')+tab('low', '\ud83d\udd3b Kam margin / loss')+tab('qty', '\ud83d\udce6 Zyada bika')+'</div>'
       + (shown.length ? shown.map(function(x, ix){
           var mc = x.noCost ? '#999' : (x.margin < 0 ? '#c62828' : (x.margin < 10 ? '#e65100' : '#2e7d32'));
-          return '<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bdr);"><div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--gd);">'+(ix + 1)+'. '+_plEsc(x.name)+'</div><div style="font-size:11px;color:var(--mu);margin-top:2px;">'+x.qty+' piece \u00b7 sale '+fmtNum(x.sales)+' \u00b7 lagat '+fmtNum(x.cost)+'</div></div>'
+          return '<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bdr);"><div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--gd);">'+(L.indexOf(x) + 1)+'. '+_plEsc(x.name)+'</div><div style="font-size:11px;color:var(--mu);margin-top:2px;">'+x.qty+' piece \u00b7 sale '+fmtNum(x.sales)+' \u00b7 lagat '+fmtNum(x.cost)+'</div></div>'
             + '<div style="text-align:right;white-space:nowrap;"><div style="font-size:14px;font-weight:800;color:'+(x.noCost ? '#999' : (x.profit >= 0 ? '#2e7d32' : '#c62828'))+';">'+(x.noCost ? '\u2014' : (x.profit < 0 ? '\u2212' : '')+fmtNum(Math.abs(x.profit)))+'</div><div style="font-size:10px;font-weight:700;color:'+mc+';">'+(x.noCost ? 'cost nahi bhara' : x.margin.toFixed(1)+'% margin')+'</div></div></div>';
-        }).join('') : '<div style="padding:18px;text-align:center;color:var(--mu);font-size:12px;">Is period me koi item nahi bika.</div>')
-      + (L.length > 8 ? '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="plItemToggleAll()">'+(window._plItemAll ? '\u25b2 Kam dikhao' : '\u25bc Sab '+L.length+' item dikhao')+'</button>' : '')
+        }).join('') : '<div style="padding:18px;text-align:center;color:var(--mu);font-size:12px;">'+(q ? 'Koi item nahi mila.' : 'Is period me koi item nahi bika.')+'</div>')
+      + (!q && L.length > 8 ? '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="plItemToggleAll()">'+(window._plItemAll ? '\u25b2 Kam dikhao' : '\u25bc Sab '+L.length+' item dikhao')+'</button>' : '')
       + '</div></div>';
   }
 
@@ -20961,13 +20965,15 @@ function plPro(C){
     var cs = window._plCustSort;
     CL.sort(function(a, b){ return b[cs === 'profit' ? 'profit' : (cs === 'disc' ? 'disc' : (cs === 'pend' ? 'pend' : 'sales'))] - a[cs === 'profit' ? 'profit' : (cs === 'disc' ? 'disc' : (cs === 'pend' ? 'pend' : 'sales'))]; });
     var ctab = function(v, t){ var on = cs === v; return '<button onclick="plCustSet(\''+v+'\')" style="flex:1;padding:8px 2px;font-size:10.5px;font-weight:700;border:1px solid '+(on ? '#0d2818' : 'var(--bdr)')+';background:'+(on ? '#0d2818' : '#fff')+';color:'+(on ? '#f3e2b0' : 'var(--t2)')+';cursor:pointer;">'+t+'</button>'; };
-    var cshown = window._plCustAll ? CL : CL.slice(0, 8);
+    // search: box khaali ho to pehle jaisa, warna saare matches dikhao
+    var q = String((document.getElementById('pl-cust-q')||{}).value || '').trim().toLowerCase();
+    var cshown = q ? CL.filter(function(x){ return String(x.name||'').toLowerCase().indexOf(q) !== -1; }) : (window._plCustAll ? CL : CL.slice(0, 8));
     cu.innerHTML = '<div class="card" style="margin-bottom:12px;"><div class="card-body" style="padding:12px;font-family:Arial,sans-serif;"><div style="display:flex;margin-bottom:8px;">'+ctab('sales', 'Sale')+ctab('profit', 'Profit')+ctab('disc', 'Chhoot')+ctab('pend', 'Baaki')+'</div>'
       + (cshown.length ? cshown.map(function(x, ix){
-          return '<div onclick="openCustLedger(\''+encodeURIComponent(x.name).replace(/'/g, '%27')+'\')" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bdr);"><div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--gd);">'+(ix + 1)+'. '+_plEsc(x.name)+'</div><div style="font-size:11px;color:var(--mu);margin-top:2px;">'+x.n+' invoice \u00b7 sale '+fmtNum(x.sales)+(x.disc > 0 ? ' \u00b7 <span style="color:#6a1b9a;">chhoot '+fmtNum(x.disc)+'</span>' : '')+(x.pend > 0 ? ' \u00b7 <span style="color:#e65100;">baaki '+fmtNum(x.pend)+'</span>' : '')+'</div></div>'
+          return '<div onclick="openCustLedger(\''+encodeURIComponent(x.name).replace(/'/g, '%27')+'\')" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bdr);"><div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--gd);">'+(CL.indexOf(x) + 1)+'. '+_plEsc(x.name)+'</div><div style="font-size:11px;color:var(--mu);margin-top:2px;">'+x.n+' invoice \u00b7 sale '+fmtNum(x.sales)+(x.disc > 0 ? ' \u00b7 <span style="color:#6a1b9a;">chhoot '+fmtNum(x.disc)+'</span>' : '')+(x.pend > 0 ? ' \u00b7 <span style="color:#e65100;">baaki '+fmtNum(x.pend)+'</span>' : '')+'</div></div>'
             + '<div style="text-align:right;white-space:nowrap;"><div style="font-size:14px;font-weight:800;color:'+(x.profit >= 0 ? '#2e7d32' : '#c62828')+';">'+(x.profit < 0 ? '\u2212' : '')+fmtNum(Math.abs(x.profit))+'</div><div style="font-size:10px;color:var(--mu);">'+x.margin.toFixed(1)+'% margin</div></div></div>';
-        }).join('') : '<div style="padding:18px;text-align:center;color:var(--mu);font-size:12px;">Is period me koi customer nahi.</div>')
-      + (CL.length > 8 ? '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="plCustToggleAll()">'+(window._plCustAll ? '\u25b2 Kam dikhao' : '\u25bc Sab '+CL.length+' customer dikhao')+'</button>' : '')
+        }).join('') : '<div style="padding:18px;text-align:center;color:var(--mu);font-size:12px;">'+(q ? 'Koi customer nahi mila.' : 'Is period me koi customer nahi.')+'</div>')
+      + (!q && CL.length > 8 ? '<button class="btn btn-outline btn-full" style="margin-top:8px;" onclick="plCustToggleAll()">'+(window._plCustAll ? '\u25b2 Kam dikhao' : '\u25bc Sab '+CL.length+' customer dikhao')+'</button>' : '')
       + '<div style="font-size:10.5px;color:var(--mu);margin-top:8px;">Naam dabane par us customer ki Ledger khulti hai.</div></div></div>';
   }
 
@@ -20997,6 +21003,10 @@ function plPro(C){
       + '<div style="font-size:10.5px;color:var(--mu);margin-top:8px;line-height:1.5;">Lena/Dena abhi tak ka kul baaki hai (period se alag). "Seedha paid purchase" andaaza hai.</div></div></div>';
   }
 }
+var _plSearchT = null;
+function _plSearchRender(){ clearTimeout(_plSearchT); _plSearchT = setTimeout(renderPnL, 200); }  // typing rukne par hi render
+function plItemSearch(){ _plSearchRender(); }
+function plCustSearch(){ _plSearchRender(); }
 function plItemSet(v){ window._plItemSort = v; window._plItemAll = false; renderPnL(); }
 function plCustSet(v){ window._plCustSort = v; window._plCustAll = false; renderPnL(); }
 function plItemToggleAll(){ window._plItemAll = !window._plItemAll; renderPnL(); }
