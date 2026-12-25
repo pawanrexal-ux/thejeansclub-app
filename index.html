@@ -2243,7 +2243,18 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
 
       <!-- ITEM-WISE PROFIT REPORT -->
       <div class="page" id="page-profitreport">
-        <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
+        <style>
+        /* Mobile par Profit Report ke filters compact (sirf isi page par) */
+        @media (max-width:768px){
+          #page-profitreport #pr-filters{gap:6px!important;margin-bottom:8px!important}
+          #page-profitreport #pr-filters>select{flex:1 1 40%;width:auto!important;min-width:0!important}
+          #page-profitreport #pr-filters select,#page-profitreport #pr-filters input,#page-profitreport #pr-filters .btn{height:34px!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important;margin:0!important;font-size:12px!important}
+          #page-profitreport #pr-filters #pr-custom-range{flex-basis:100%;order:1}
+          #page-profitreport #pr-filters>div[style*="flex:1"]{flex:1 1 120px!important;min-width:0!important;order:2}
+          #page-profitreport #pr-filters>.btn{order:3;width:auto!important;padding-left:10px!important;padding-right:10px!important;letter-spacing:.5px!important}
+        }
+        </style>
+        <div id="pr-filters" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
           <select id="pr-period" onchange="prToggleCustom()" style="padding:9px 10px;background:var(--ow);border:1px solid var(--bdr);font-size:12px;font-family:Arial,sans-serif;outline:none;min-width:110px;">
             <option value="today">Today</option>
             <option value="week">This Week</option>
@@ -2389,10 +2400,10 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(36,97,77,.09);
         <div class="card">
           <div class="card-body">
             <div class="row2">
-              <div class="ig"><label>Customer Search</label><input type="text" id="cl-search" oninput="renderCreditLimits()" placeholder="Naam ya phone"/></div>
+              <div class="ig"><label>Customer Search</label><input type="text" id="crl-search" oninput="renderCreditLimits()" placeholder="Naam ya phone"/></div>
               <div class="ig"><label>Filter</label><select id="cl-filter" onchange="renderCreditLimits()" style="font-family:Arial,sans-serif;"><option value="">Sab customers</option><option value="due">Jinka baaki hai</option><option value="limit">Limit set hai</option><option value="over">Limit cross</option></select></div>
             </div>
-            <div id="cl-list"></div>
+            <div id="crl-list"></div>
           </div>
         </div>
       </div>
@@ -21995,7 +22006,7 @@ function _odReset(){
     return order.map(function(k){ return map[k]; });
   }
   window.renderCreditLimits = function(){
-    var list = document.getElementById('cl-list'); if(!list) return;
+    var list = document.getElementById('crl-list'); if(!list) return;
     var c = cfg();
     var dEl = document.getElementById('cl-default'), mEl = document.getElementById('cl-mode');
     if(dEl && document.activeElement!==dEl) dEl.value = c.def || '';
@@ -22008,7 +22019,7 @@ function _odReset(){
       e.over = e.lim>0 && e.due > e.lim + 0.5;
       e.pct = e.lim>0 ? Math.min(100, Math.round(e.due/e.lim*100)) : 0;
     });
-    var q = nm((document.getElementById('cl-search')||{}).value), f = (document.getElementById('cl-filter')||{}).value || '';
+    var q = nm((document.getElementById('crl-search')||{}).value), f = (document.getElementById('cl-filter')||{}).value || '';
     var overCnt = E.filter(function(e){ return e.over; }).length, withLim = E.filter(function(e){ return e.lim>0; }).length;
     var totDue = r2(E.reduce(function(s,e){ return s + e.due; }, 0));
     var st = document.getElementById('cl-stats');
