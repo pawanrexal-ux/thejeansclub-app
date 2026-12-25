@@ -8509,6 +8509,7 @@ function onUpiAmtChange(){
 function saveAndNew(){
   var fd = collectFormData();
   if(!fd) return;
+  if(!stockOverOk(fd)) return;
   var btn = document.querySelector('button[onclick="saveAndNew()"]');
   if(btn){ btn.disabled=true; btn.textContent='Saving...'; }
   persistInvoice(fd).then(function(inv){
@@ -8692,6 +8693,26 @@ function _tjcSnapCost(list, oldInv){
   });
 }
 // ── persistInvoice: claims number + saves to array + Firebase. Returns Promise<inv> ──
+// ── Stock se zyada sale par popup: OK = phir bhi save, Cancel = wapas bill par ──
+function stockOverOk(fd){
+  var want = {}, names = {}, lines = [];
+  (fd.items||[]).forEach(function(it){
+    var k = String(it.name||'').trim().toLowerCase(); if(!k) return;
+    want[k] = (want[k]||0) + (parseFloat(it.qty)||0); names[k] = it.name;   // same item do line me ho to jodo
+  });
+  // edit mode: is bill ka purana maal pehle se stock se ghata hua hai, use wapas gino
+  var old = editingInvId !== null ? invoices.find(function(i){ return i.id===editingInvId; }) : null;
+  Object.keys(want).forEach(function(k){
+    var si = stockItems.find(function(x){ return String(x.name||'').trim().toLowerCase()===k; });
+    if(!si) return;   // inventory me jo item hi nahi, uski jaanch nahi
+    var avail = parseFloat(si.qty)||0;
+    ((old && old.items) || []).forEach(function(o){ if(String(o.name||'').trim().toLowerCase()===k) avail += parseFloat(o.qty)||0; });
+    if(want[k] > avail) lines.push(names[k] + '\n   Stock: ' + avail + ' | Bill: ' + want[k] + ' | Extra: ' + (want[k]-avail));
+  });
+  if(!lines.length) return true;
+  return confirm('⚠️ Stock se zyada bik raha hai!\n\n' + lines.join('\n\n') + '\n\nPhir bhi save karein?');
+}
+
 function persistInvoice(fd){
   // Edit mode: always keep original invoice number, never claim a new one
   var alreadyUsed = fd.invNoField && invoices.some(function(i){ return i.invNo===fd.invNoField; });
@@ -8795,6 +8816,7 @@ function persistInvoice(fd){
 function previewAndSave(){
   var fd = collectFormData();
   if(!fd) return;
+  if(!stockOverOk(fd)) return;
   var btn = document.querySelector('button[onclick="previewAndSave()"]');
   if(btn){ btn.disabled=true; btn.textContent='Saving...'; }
   persistInvoice(fd).then(function(inv){
@@ -19654,14 +19676,18 @@ function prBuildItemMap(){
   var itemMap = {}; // key: itemName
 
   allInvoices.forEach(function(inv){
-    if(!prDateInRange(inv.invDate, range.from, range.to)) return;
+    // P&L wali hi date check (month ke aakhri din ke bill na chhootein)
+    if(!dateInRange(inv.invDate, range.from, range.to)) return;
     var items = inv.items || [];
+    // P&L jaisa: bill ki chhoot/extra charge har item me anupaat se baanto
+    var sub = 0; items.forEach(function(it){ sub += (parseFloat(it.qty)||0) * (parseFloat(it.price)||0); });
+    var f = sub > 0 ? (parseFloat(inv.total)||0) / sub : 1;
     items.forEach(function(it){
       var name = (it.name || '').trim();
       if(!name) return;
       var qty  = parseFloat(it.qty)   || 0;
       var price = parseFloat(it.price) || 0;
-      var rev  = qty * price;
+      var rev  = qty * price * f;
 
       // Cost: invoice item cost field > stockItems lookup > 0
       var cost = 0;
@@ -19680,13 +19706,14 @@ function prBuildItemMap(){
         cat = sMatch ? (sMatch.category || 'Uncategorised') : 'Uncategorised';
       }
 
-      if(!itemMap[name]){
-        itemMap[name] = { name: name, category: cat, qty: 0, revenue: 0, cost: 0, profit: 0 };
+      var key = name.toLowerCase(); // capital/small naam alag item na bane
+      if(!itemMap[key]){
+        itemMap[key] = { name: name, category: cat, qty: 0, revenue: 0, cost: 0, profit: 0 };
       }
-      itemMap[name].qty     += qty;
-      itemMap[name].revenue += rev;
-      itemMap[name].cost    += itemCostTotal;
-      itemMap[name].profit  += (rev - itemCostTotal);
+      itemMap[key].qty     += qty;
+      itemMap[key].revenue += rev;
+      itemMap[key].cost    += itemCostTotal;
+      itemMap[key].profit  += (rev - itemCostTotal);
     });
   });
 
