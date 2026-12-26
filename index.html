@@ -8693,24 +8693,29 @@ function _tjcSnapCost(list, oldInv){
   });
 }
 // ── persistInvoice: claims number + saves to array + Firebase. Returns Promise<inv> ──
-// ── Stock se zyada sale par popup: OK = phir bhi save, Cancel = wapas bill par ──
-function stockOverOk(fd){
+// ── Stock se zyada sale BLOCK (Admin aur Staff dono) ──
+// items = jo bikne hain, giveBack = jo isi save me stock me wapas aayenge
+function stockBlockOk(items, giveBack){
   var want = {}, names = {}, lines = [];
-  (fd.items||[]).forEach(function(it){
+  (items||[]).forEach(function(it){
     var k = String(it.name||'').trim().toLowerCase(); if(!k) return;
     want[k] = (want[k]||0) + (parseFloat(it.qty)||0); names[k] = it.name;   // same item do line me ho to jodo
   });
-  // edit mode: is bill ka purana maal pehle se stock se ghata hua hai, use wapas gino
-  var old = editingInvId !== null ? invoices.find(function(i){ return i.id===editingInvId; }) : null;
   Object.keys(want).forEach(function(k){
     var si = stockItems.find(function(x){ return String(x.name||'').trim().toLowerCase()===k; });
     if(!si) return;   // inventory me jo item hi nahi, uski jaanch nahi
     var avail = parseFloat(si.qty)||0;
-    ((old && old.items) || []).forEach(function(o){ if(String(o.name||'').trim().toLowerCase()===k) avail += parseFloat(o.qty)||0; });
+    (giveBack||[]).forEach(function(o){ if(String(o.name||'').trim().toLowerCase()===k) avail += parseFloat(o.qty)||0; });
     if(want[k] > avail) lines.push(names[k] + '\n   Stock: ' + avail + ' | Bill: ' + want[k] + ' | Extra: ' + (want[k]-avail));
   });
   if(!lines.length) return true;
-  return confirm('⚠️ Stock se zyada bik raha hai!\n\n' + lines.join('\n\n') + '\n\nPhir bhi save karein?');
+  alert('⛔ Stock se zyada nahi bech sakte!\n\n' + lines.join('\n\n') + '\n\nQuantity kam karein ya pehle stock jodein.');
+  return false;
+}
+function stockOverOk(fd){
+  // edit mode: is bill ka purana maal pehle se stock se ghata hua hai, use wapas gino
+  var old = editingInvId !== null ? invoices.find(function(i){ return i.id===editingInvId; }) : null;
+  return stockBlockOk(fd.items, old && old.items);
 }
 
 function persistInvoice(fd){
@@ -10418,6 +10423,9 @@ function saveReturnExchange(){
   if(!reason){ showToast('⚠️ Return/Exchange ka reason select karein'); return; }
   var noteEl = document.getElementById('retex-note');
   var note = noteEl ? noteEl.value : '';
+
+  // Exchange me naya item bhi stock se zyada nahi
+  if(exchangeMode && !stockBlockOk(newItems, returnedItems)) return;
 
   var retNo = genRetexNo(nowDate());
   var rec = {
