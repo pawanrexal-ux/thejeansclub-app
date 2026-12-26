@@ -8412,6 +8412,7 @@ function pickAC(el){
 }
 
 function calcTotals(){
+  stockLiveCheck('inv');
   // Subtotal = sum of base prices (GST excluded)
   var sub = items.reduce(function(s,i){ return s + (i.qty * i.price); }, 0);
   var disc = parseFloat(document.getElementById('discount').value)||0;
@@ -8695,7 +8696,7 @@ function _tjcSnapCost(list, oldInv){
 // ── persistInvoice: claims number + saves to array + Firebase. Returns Promise<inv> ──
 // ── Stock se zyada sale BLOCK (Admin aur Staff dono) ──
 // items = jo bikne hain, giveBack = jo isi save me stock me wapas aayenge
-function stockBlockOk(items, giveBack){
+function stockShortLines(items, giveBack){
   var want = {}, names = {}, lines = [];
   (items||[]).forEach(function(it){
     var k = String(it.name||'').trim().toLowerCase(); if(!k) return;
@@ -8708,9 +8709,50 @@ function stockBlockOk(items, giveBack){
     (giveBack||[]).forEach(function(o){ if(String(o.name||'').trim().toLowerCase()===k) avail += parseFloat(o.qty)||0; });
     if(want[k] > avail) lines.push(names[k] + '\n   Stock: ' + avail + ' | Bill: ' + want[k] + ' | Extra: ' + (want[k]-avail));
   });
+  return lines;
+}
+function stockPopup(lines){
+  var old = document.getElementById('stock-pop'); if(old) old.remove();
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  var w = document.createElement('div'); w.id = 'stock-pop';
+  w.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+  var box = document.createElement('div');
+  box.style.cssText = 'background:#fff;color:#111;border-radius:14px;max-width:340px;width:100%;max-height:80vh;overflow:auto;padding:18px;font-family:Arial,sans-serif;';
+  var h = document.createElement('div'); h.textContent = '⛔ Stock se zyada nahi bech sakte!';
+  h.style.cssText = 'font-weight:700;font-size:16px;color:#c0392b;margin-bottom:10px;';
+  var t = document.createElement('div'); t.textContent = lines.join('\n\n');  // textContent: item naam safe rahe
+  t.style.cssText = 'white-space:pre-wrap;font-size:14px;line-height:1.6;margin-bottom:14px;';
+  var btn = document.createElement('button'); btn.className = 'btn btn-green btn-full'; btn.textContent = 'OK, quantity theek karta hoon';
+  btn.onclick = function(){ w.remove(); };
+  box.appendChild(h); box.appendChild(t); box.appendChild(btn); w.appendChild(box); document.body.appendChild(w);
+}
+function stockBlockOk(list, giveBack){
+  var lines = stockShortLines(list, giveBack);
   if(!lines.length) return true;
-  alert('⛔ Stock se zyada nahi bech sakte!\n\n' + lines.join('\n\n') + '\n\nQuantity kam karein ya pehle stock jodein.');
+  stockPopup(lines);
   return false;
+}
+// Quantity bharte waqt hi check — typing rukne par (700ms), ek hi galti par baar-baar popup nahi
+var _stockT = {}, _stockSeen = {};
+function stockLiveCheck(kind){
+  clearTimeout(_stockT[kind]);
+  _stockT[kind] = setTimeout(function(){
+    var page = document.getElementById(kind === 'ex' ? 'page-returns' : 'page-invoice');
+    var box = document.getElementById(kind === 'ex' ? 'retex-formWrap' : 'itemsList');
+    if(!box || !box.offsetParent) return;   // screen par na ho to kuch nahi
+    var lines;
+    if(kind === 'ex'){
+      if(!exchangeMode || !returnSelectedInv) return;
+      var back = Object.keys(returnItemsSel).map(function(i){ var it = returnSelectedInv.items[i]; return it ? {name:it.name, qty:returnItemsSel[i]} : {}; });
+      lines = stockShortLines(exchangeNewItems, back);
+    } else {
+      var old = editingInvId !== null ? invoices.find(function(i){ return i.id===editingInvId; }) : null;
+      lines = stockShortLines(items, old && old.items);
+    }
+    var sig = lines.join('|');
+    if(sig && sig !== _stockSeen[kind]) stockPopup(lines);
+    _stockSeen[kind] = sig;
+  }, 700);
 }
 function stockOverOk(fd){
   // edit mode: is bill ka purana maal pehle se stock se ghata hua hai, use wapas gino
@@ -10348,6 +10390,7 @@ function onExItemField(id, field, val){
 }
 
 function calcRetexSummary(){
+  stockLiveCheck('ex');
   var inv = returnSelectedInv;
   if(!inv) return {returnedValue:0,newValue:0,diff:0};
   var returnedValue = 0;
