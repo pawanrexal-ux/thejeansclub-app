@@ -4990,6 +4990,7 @@ async function generateDailyPnLPDF(dateStr, asBlob){
   try{
     await new Promise(function(r){setTimeout(r,100);});
     var canvas = await html2canvas(container.querySelector('div'), {scale:2,useCORS:true,backgroundColor:'#fff',logging:false,width:794,windowWidth:794});
+    var keep = _pdfKeepBlocks(container.querySelector('div'), canvas);
     document.body.removeChild(container);
     
     var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
@@ -5005,7 +5006,7 @@ async function generateDailyPnLPDF(dateStr, asBlob){
       var pxpm = canvas.width/imgW, off=0, pn=0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl = Math.min(ph*pxpm-128, canvas.height-off);
+        var sl = _pdfSliceH(keep, off, ph*pxpm-128, canvas.height);
         var tc = document.createElement('canvas');
         tc.width = canvas.width; tc.height = Math.ceil(sl);
         tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
@@ -5138,6 +5139,7 @@ async function generateDailyInventoryLogPDF(dateStr, asBlob){
   try{
     await new Promise(function(r){setTimeout(r,100);});
     var canvas = await html2canvas(container.querySelector('div'), {scale:2,useCORS:true,backgroundColor:'#fff',logging:false,width:900,windowWidth:900});
+    var keep = _pdfKeepBlocks(container.querySelector('div'), canvas);
     document.body.removeChild(container);
 
     var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
@@ -5154,7 +5156,7 @@ async function generateDailyInventoryLogPDF(dateStr, asBlob){
       var off = 0, pn = 0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl = Math.min(pageHpx, canvas.height-off);
+        var sl = _pdfSliceH(keep, off, pageHpx, canvas.height);
         var tc = document.createElement('canvas');
         tc.width = canvas.width; tc.height = Math.ceil(sl);
         tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
@@ -5217,6 +5219,7 @@ async function generateDailyEditLogPDF(dateStr, asBlob){
   try{
     await new Promise(function(r){setTimeout(r,100);});
     var canvas = await html2canvas(container.querySelector('div'), {scale:2,useCORS:true,backgroundColor:'#fff',logging:false,width:900,windowWidth:900});
+    var keep = _pdfKeepBlocks(container.querySelector('div'), canvas);
     document.body.removeChild(container);
 
     var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
@@ -5233,7 +5236,7 @@ async function generateDailyEditLogPDF(dateStr, asBlob){
       var off = 0, pn = 0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl = Math.min(pageHpx, canvas.height-off);
+        var sl = _pdfSliceH(keep, off, pageHpx, canvas.height);
         var tc = document.createElement('canvas');
         tc.width = canvas.width; tc.height = Math.ceil(sl);
         tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
@@ -5460,6 +5463,7 @@ async function generateDailyPurchaseDashboardPDF(dateStr, asBlob){
   try{
     await new Promise(function(r){setTimeout(r,100);});
     var canvas = await html2canvas(container.querySelector('div'), {scale:2,useCORS:true,backgroundColor:'#fff',logging:false,width:794,windowWidth:794});
+    var keep = _pdfKeepBlocks(container.querySelector('div'), canvas);
     document.body.removeChild(container);
 
     var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
@@ -5475,7 +5479,7 @@ async function generateDailyPurchaseDashboardPDF(dateStr, asBlob){
       var pxpm = canvas.width/imgW, off=0, pn=0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl = Math.min(ph*pxpm-128, canvas.height-off);
+        var sl = _pdfSliceH(keep, off, ph*pxpm-128, canvas.height);
         var tc = document.createElement('canvas');
         tc.width = canvas.width; tc.height = Math.ceil(sl);
         tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
@@ -5548,6 +5552,7 @@ async function _tgHtmlToPdfBlob(html){
   try{
     await new Promise(function(r){ setTimeout(r,100); });
     var canvas = await html2canvas(container.querySelector('div'), {scale:2,useCORS:true,backgroundColor:'#fff',logging:false,width:794,windowWidth:794});
+    var keep = _pdfKeepBlocks(container.querySelector('div'), canvas);
     var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
     var pw = pdf.internal.pageSize.getWidth();
     var ph = pdf.internal.pageSize.getHeight();
@@ -5559,7 +5564,7 @@ async function _tgHtmlToPdfBlob(html){
       var pxpm = canvas.width/imgW, off=0, pn=0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl = Math.min((ph-16)*pxpm, canvas.height-off);
+        var sl = _pdfSliceH(keep, off, (ph-16)*pxpm, canvas.height);
         var tc = document.createElement('canvas');
         tc.width = canvas.width; tc.height = Math.ceil(sl);
         tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
@@ -12472,6 +12477,7 @@ async function _captureElToPDF(el){
       canvas = await _renderCanvas(clone, PDF_W, Math.min(baseScale, 1.6));
       if(!canvas || !canvas.width || !canvas.height) throw new Error('empty-canvas-fallback');
     }
+    var keep = _pdfKeepBlocks(clone, canvas);  // clone abhi DOM me hai
   } finally {
     if(wrapper.parentNode) document.body.removeChild(wrapper);
   }
@@ -12491,7 +12497,7 @@ async function _captureElToPDF(el){
     var offsetPx = 0, pageNum = 0;
     while(offsetPx < canvas.height){
       if(pageNum > 0) pdf.addPage();
-      var slicePx = Math.min(pageHPx, canvas.height - offsetPx);
+      var slicePx = _pdfSliceH(keep, offsetPx, pageHPx, canvas.height);
       var sliceMm = slicePx / pxPerMm;
       var tc = document.createElement('canvas');
       tc.width = canvas.width; tc.height = Math.ceil(slicePx);
@@ -13429,6 +13435,7 @@ function exportInvReportPDF() {
     imageTimeout: 0,
     allowTaint: false
   }).then(function(canvas){
+    var keep = _pdfKeepBlocks(container, canvas);
     document.body.removeChild(container);
     var pdf = new window.jspdf.jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
     var pw = pdf.internal.pageSize.getWidth();
@@ -13442,7 +13449,7 @@ function exportInvReportPDF() {
     var offsetPx = 0, pageNum = 0;
     while(offsetPx < canvas.height){
       if(pageNum > 0) pdf.addPage();
-      var slicePx = Math.min(pageHPx, canvas.height - offsetPx);
+      var slicePx = _pdfSliceH(keep, offsetPx, pageHPx, canvas.height);
       var sliceMm = slicePx / pxPerMm;
       var tc = document.createElement('canvas');
       tc.width = canvas.width;
@@ -15921,6 +15928,7 @@ async function downloadExpenseDatePDF(date){
     document.body.appendChild(wrapper);
     await new Promise(function(r){ setTimeout(r, 200); });
     var canvas = await html2canvas(wrapper.firstChild, {scale:2.5, useCORS:true, backgroundColor:'#fff', letterRendering:true, imageTimeout:0, logging:false});
+    var keep = _pdfKeepBlocks(wrapper.firstChild, canvas);
     document.body.removeChild(wrapper);
     var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
     var pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
@@ -15931,7 +15939,7 @@ async function downloadExpenseDatePDF(date){
       var pxpm = canvas.width/imgW, pageHpx = (ph-margin*2)*pxpm, off = 0, pn = 0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl = Math.min(pageHpx, canvas.height-off), slmm = sl/pxpm;
+        var sl = _pdfSliceH(keep, off, pageHpx, canvas.height), slmm = sl/pxpm;
         var tc = document.createElement('canvas'); tc.width=canvas.width; tc.height=Math.ceil(sl);
         tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
         pdf.addImage(tc.toDataURL('image/jpeg', 0.90),'JPEG',margin,margin,imgW,slmm);
@@ -15946,6 +15954,31 @@ async function downloadExpenseDatePDF(date){
 
 
 // ===== DAILY REPORT PDF GENERATOR =====
+// ── PDF page break: row/box ke beech se na kate ──
+// Capture wale element se "na katne wale" hisse (canvas px me) nikalo. Container hatane se PEHLE bulayein.
+function _pdfKeepBlocks(el, canvas){
+  var r0 = el.getBoundingClientRect(), k = canvas.height / r0.height, max = r0.width * 0.35, out = [];
+  el.querySelectorAll('*').forEach(function(n){
+    var r = n.getBoundingClientRect();
+    // har table row, aur har chhota box/section (lagbhag chauthai page tak)
+    if(r.height > 0 && (n.tagName === 'TR' || r.height <= max)) out.push([(r.top - r0.top)*k, (r.bottom - r0.top)*k]);
+  });
+  return out;
+}
+// off se shuru page kitna lamba ho: koi block beech me aaye to usse pehle kaato
+function _pdfSliceH(blocks, off, pageHpx, total){
+  if(total - off <= pageHpx) return total - off;
+  var y = Math.floor(off + pageHpx), moved = true;
+  while(moved){
+    moved = false;
+    for(var i=0;i<blocks.length;i++){
+      var t = Math.floor(blocks[i][0]);
+      if(t > off && t < y && blocks[i][1] > y + 1){ y = t; moved = true; }
+    }
+  }
+  return y - off;
+}
+
 async function generateDailyPDF(reportDate, asBlob){
   if(!reportDate) reportDate = nowDate();
   if(!asBlob) showToast('Generating PDF...');
@@ -16263,6 +16296,7 @@ async function generateDailyPDF(reportDate, asBlob){
     var el = container.querySelector('#dailyReportPrint');
     await new Promise(function(r){setTimeout(r,200);});
     var canvas = await html2canvas(el,{scale:2.5,useCORS:true,backgroundColor:'#fff',letterRendering:true,imageTimeout:0,logging:false,width:794,windowWidth:794,scrollX:0,scrollY:0,x:0,y:0});
+    var keep = _pdfKeepBlocks(el, canvas);
     document.body.removeChild(container);
 
     var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
@@ -16280,7 +16314,7 @@ async function generateDailyPDF(reportDate, asBlob){
       var pxpm = canvas.width/imgW, pageHpx = pageH*pxpm, off=0, pn=0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl = Math.min(pageHpx, canvas.height-off);
+        var sl = _pdfSliceH(keep, off, pageHpx, canvas.height);
         var slmm = sl/pxpm;
         var tc = document.createElement('canvas');
         tc.width = canvas.width; tc.height = Math.ceil(sl);
@@ -16767,6 +16801,7 @@ async function _renderAndSavePDF(html, selector, filename, toast){
     var el=container.querySelector(selector);
     await new Promise(function(r){setTimeout(r,200);});
     var canvas=await html2canvas(el,{scale:2.5,useCORS:true,backgroundColor:'#fff',letterRendering:true,imageTimeout:0,logging:false,width:794,windowWidth:794,scrollX:0,scrollY:0,x:0,y:0});
+    var keep = _pdfKeepBlocks(el, canvas);
     document.body.removeChild(container);
     var pdf=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
     var pw=pdf.internal.pageSize.getWidth();
@@ -16782,7 +16817,7 @@ async function _renderAndSavePDF(html, selector, filename, toast){
       var pxpm=canvas.width/imgW,pageHpx=pageH*pxpm,off=0,pn=0;
       while(off<canvas.height){
         if(pn>0) pdf.addPage();
-        var sl=Math.min(pageHpx,canvas.height-off);
+        var sl=_pdfSliceH(keep, off, pageHpx, canvas.height);
         var slmm=sl/pxpm;
         var tc=document.createElement('canvas');
         tc.width=canvas.width; tc.height=Math.ceil(sl);
@@ -17015,6 +17050,7 @@ async function downloadInventoryPDF(asBlob){
       scale:2, useCORS:true, backgroundColor:'#fff',
       logging:false, width:1050, windowWidth:1050, scrollX:0, scrollY:0
     });
+    var keep = _pdfKeepBlocks(el, canvas);
     document.body.removeChild(container);
 
     // A4 Landscape for wide table
@@ -17033,7 +17069,7 @@ async function downloadInventoryPDF(asBlob){
       var pxpm=canvas.width/imgW, pageHpx=pageH*pxpm, off=0, pn=0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl=Math.min(pageHpx,canvas.height-off), slmm=sl/pxpm;
+        var sl=_pdfSliceH(keep, off, pageHpx, canvas.height), slmm=sl/pxpm;
         var tc=document.createElement('canvas');
         tc.width=canvas.width; tc.height=Math.ceil(sl);
         tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
@@ -17683,6 +17719,7 @@ async function downloadPurchaseDatePDF(date){
     document.body.appendChild(wrapper);
     await new Promise(function(r){ setTimeout(r, 200); });
     var canvas = await html2canvas(wrapper.firstChild, {scale:2.5, useCORS:true, backgroundColor:'#fff', letterRendering:true, imageTimeout:0, logging:false});
+    var keep = _pdfKeepBlocks(wrapper.firstChild, canvas);
     document.body.removeChild(wrapper);
     var pdf = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
     var pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
@@ -17693,7 +17730,7 @@ async function downloadPurchaseDatePDF(date){
       var pxpm = canvas.width/imgW, pageHpx = (ph-margin*2)*pxpm, off = 0, pn = 0;
       while(off < canvas.height){
         if(pn>0) pdf.addPage();
-        var sl = Math.min(pageHpx, canvas.height-off), slmm = sl/pxpm;
+        var sl = _pdfSliceH(keep, off, pageHpx, canvas.height), slmm = sl/pxpm;
         var tc = document.createElement('canvas'); tc.width=canvas.width; tc.height=Math.ceil(sl);
         tc.getContext('2d').drawImage(canvas,0,off,canvas.width,sl,0,0,canvas.width,sl);
         pdf.addImage(tc.toDataURL('image/jpeg', 0.90),'JPEG',margin,margin,imgW,slmm);
@@ -24230,7 +24267,8 @@ function gsPick(k){
         add(inv.invDate, 'Sale', inv.custName, inv.invNo, 'upi',  upi,  0, inv.recvAcct);
         add(inv.invDate, 'Sale', inv.custName, inv.invNo, 'other',oth,  0);
       }
-      invInfo.push({date:inv.invDate||'', total:Number(inv.total)||0, coll:coll});
+      var due = inv.payStatus==='Pending' ? (inv.total||0) : (inv.payStatus==='Partial' ? Math.max(0,(inv.total||0)-(inv.paidAmount||0)) : 0);
+      invInfo.push({date:inv.invDate||'', total:Number(inv.total)||0, coll:coll, party:inv.custName||'', due:due});
     });
 
     recs.forEach(function(r){
@@ -24257,7 +24295,7 @@ function gsPick(k){
       var amt = (p.directPaidAmount!=null) ? p.directPaidAmount : (p.paidAmount||0);
       var m = p.payMode, ch = (m==='Cash') ? 'cash' : (isU(m) ? 'upi' : 'other');
       add(p.date, 'Purchase', p.supplier, p.item, ch, 0, amt, p.recvAcct);
-      purInfo.push({date:p.date||'', total:Number(p.totalCost)||0, paid:Math.max(0, Number(amt)||0)});
+      purInfo.push({date:p.date||'', party:p.supplier||'', total:Number(p.totalCost)||0, paid:Math.max(0, Number(amt)||0)});
     });
 
     sps.forEach(function(sp){
@@ -24333,6 +24371,75 @@ function gsPick(k){
     return h || '<span style="color:#bbb;">-</span>';
   }
 
+  // ---------- DAY SHEET: Sale / Payment Receipt / Purchase / Expense (har ek me Cash + UPI/Bank alag) | Baaki | Total ----------
+  // Aaya paisa (+), gaya paisa (-). Supplier ki baaki (hume dena hai) bhi minus me.
+  function daySheet(src, D){
+    var G = {cust:{}, sup:{}, exp:{}};
+    var KEYS = ['sc','sb','rc','rb','pc','pb','ec','eb','baaki','tc','tb','tot'];
+    function blank(name){ var o = {name:name, acc:{sb:{}, rb:{}, pb:{}, eb:{}, tb:{}}}; KEYS.forEach(function(k){ o[k] = 0; }); return o; }
+    function get(g, name){
+      name = String(name||'').trim() || '-';
+      var k = name.toLowerCase();
+      return G[g][k] || (G[g][k] = blank(name));
+    }
+    src.E.forEach(function(e){
+      if(e.date !== D) return;
+      var ch = e.ch === 'cash' ? 'c' : 'b';   // bank / cheque bhi UPI/Bank me
+      var g = e.kind === 'Expense' ? 'exp' : ((e.kind==='Purchase' || e.kind==='Supplier') ? 'sup' : 'cust');
+      var r = get(g, g === 'exp' ? (e.ref || e.party) : e.party);
+      var col = (g === 'exp' ? 'e' : g === 'sup' ? 'p' : e.kind === 'Receipt' ? 'r' : 's') + ch;
+      r[col] += e.inn - e.out;
+      if(ch === 'b'){   // UPI/Bank: kis account me aaya / kis account se gaya
+        var an = String(e.acct||'').trim() || 'Account nahi chuna';
+        r.acc[col][an] = (r.acc[col][an]||0) + e.inn - e.out;
+        r.acc.tb[an] = (r.acc.tb[an]||0) + e.inn - e.out;
+      }
+    });
+    src.invInfo.forEach(function(i){ if(i.date===D && i.due > 0.004) get('cust', i.party).baaki += i.due; });
+    src.purInfo.forEach(function(x){ var d = x.total - x.paid; if(x.date===D && d > 0.004) get('sup', x.party).baaki -= d; });
+
+    var T = blank('TOTAL');
+    var bd = 'border:1px solid #ddd;padding:5px 6px;';
+    var stick = 'position:sticky;left:0;z-index:1;';   // side scroll me naam dikhta rahe
+    function accts(map){
+      if(!map) return '';
+      var h = Object.keys(map).filter(function(n){ return Math.abs(rnd(map[n])) >= 0.005; }).sort().map(function(n){
+        var v = rnd(map[n]), many = Object.keys(map).length > 1;
+        return '<div>' + (v < 0 ? 'se: ' : 'me: ') + esc(n) + (many ? ' ' + money(Math.abs(v)) : '') + '</div>';
+      }).join('');
+      return h ? '<div style="font-size:8px;font-weight:400;color:#555;white-space:normal;max-width:90px;margin-left:auto;">' + h + '</div>' : '';
+    }
+    function cells(r, bold){
+      return KEYS.map(function(k){
+        var v = rnd(r[k]), zero = Math.abs(v) < 0.005;
+        var clr = zero ? '#bbb' : (v < 0 ? '#c62828' : '#2e7d32');
+        return '<td style="'+bd+'text-align:right;white-space:nowrap;color:'+clr+';'+(bold||k==='tot'?'font-weight:800;':'')+'">'+(zero ? '-' : (v < 0 ? '&minus;' : '') + money(Math.abs(v)))+accts(r.acc[k])+'</td>';
+      }).join('');
+    }
+    var body = '';
+    [['cust','Customer'],['sup','Supplier'],['exp','Expense']].forEach(function(g){
+      var keys = Object.keys(G[g[0]]).sort(); if(!keys.length) return;
+      body += '<tr><td style="'+bd+stick+'background:#f3f1e8;font-weight:800;">'+g[1]+'</td><td colspan="12" style="'+bd+'background:#f3f1e8;"></td></tr>';
+      keys.forEach(function(k){
+        var r = G[g[0]][k];
+        r.tc = r.sc + r.rc + r.pc + r.ec; r.tb = r.sb + r.rb + r.pb + r.eb; r.tot = r.tc + r.tb + r.baaki;
+        KEYS.forEach(function(c){ T[c] += r[c]; });
+        Object.keys(r.acc).forEach(function(c){ Object.keys(r.acc[c]).forEach(function(n){ T.acc[c][n] = (T.acc[c][n]||0) + r.acc[c][n]; }); });
+        body += '<tr><td style="'+bd+stick+'background:#fff;min-width:80px;max-width:110px;word-break:break-word;">'+esc(r.name)+'</td>'+cells(r)+'</tr>';
+      });
+    });
+    if(!body) body = '<tr><td colspan="13" style="'+bd+'color:#888;">Is din koi entry nahi</td></tr>';
+    var hd = 'style="'+bd+'background:#1a3a2a;color:#fff;text-align:center;white-space:nowrap;"';
+    var sub = '<th '+hd+'>Cash</th><th '+hd+'>UPI/Bank</th>';
+    var thead = '<tr><th rowspan="2" style="'+bd+stick+'background:#1a3a2a;color:#fff;text-align:left;">Naam</th>'
+      + '<th colspan="2" '+hd+'>Sale</th><th colspan="2" '+hd+'>Payment Receipt</th><th colspan="2" '+hd+'>Purchase / Supplier</th><th colspan="2" '+hd+'>Expense</th>'
+      + '<th rowspan="2" '+hd+'>Baaki</th><th colspan="3" '+hd+'>Total</th></tr>'
+      + '<tr>'+sub+sub+sub+sub+sub+'<th '+hd+'>Kul</th></tr>';
+    return '<div style="'+BOX+'">'+head('&#128203; Din ki Sheet <span style="font-weight:400;font-size:10px;color:#888;">(side me scroll karein)</span>', '#b8962e')
+      + '<div style="overflow-x:auto;"><table id="dc-sheet" style="width:100%;border-collapse:separate;border-spacing:0;font-size:11px;'+F+'"><thead>'+thead+'</thead><tbody>'+body
+      + '<tr><td style="'+bd+stick+'background:#e8eaf6;font-weight:800;">TOTAL</td>'+cells(T, true).replace(/<td style="/g, '<td style="background:#e8eaf6;')+'</tr></tbody></table></div></div>';
+  }
+
   // ---------- MAIN RENDER ----------
   window.renderDayClose = function(){
     var body = document.getElementById('dc-body'); if(!body) return;
@@ -24377,6 +24484,8 @@ function gsPick(k){
     t += tr('Net (IN &minus; OUT)', money(T.cash.i-T.cash.o), money(T.upi.i-T.upi.o), '#e8eaf6', '#1a237e');
     t += '</tbody></table></div>';
     h += '<div style="'+BOX+'">'+head('&#128202; Aaj ka Hisab &mdash; Sale vs Purchase vs Expense', '#1a3a2a')+t+'</div>';
+
+    h += daySheet(src, D);
 
     var warn = '';
     if(T.other.i > 0.004 || T.other.o > 0.004){
