@@ -24371,19 +24371,29 @@ function gsPick(k){
     return h || '<span style="color:#bbb;">-</span>';
   }
 
-  // ---------- DAY SHEET: Sale / Payment Receipt / Purchase / Expense (har ek me Cash + UPI/Bank alag) | Baaki | Total ----------
+  // ---------- DAY SHEET: Sale / Payment Receipt / Purchase / Expense (Cash + UPI/Bank) | Baaki | Total ----------
   // Aaya paisa (+), gaya paisa (-). Supplier ki baaki (hume dena hai) bhi minus me.
-  function daySheet(src, D){
+  var KEYS = ['sc','sb','rc','rb','pc','pb','ec','eb','baaki','tc','tb','tot'];
+  var GROUPS = ['Sale','Payment Receipt','Purchase / Supplier','Expense'];
+  var SECTIONS = [['cust','Customer'],['sup','Supplier'],['exp','Expense']];
+  var FROM = '', TO = '';   // custom report ki dates
+
+  function blank(name){ var o = {name:name, acc:{sb:{}, rb:{}, pb:{}, eb:{}, tb:{}}}; KEYS.forEach(function(k){ o[k] = 0; }); return o; }
+  function addInto(t, r){
+    KEYS.forEach(function(k){ t[k] += r[k]; });
+    Object.keys(r.acc).forEach(function(c){ Object.keys(r.acc[c]).forEach(function(n){ t.acc[c][n] = (t.acc[c][n]||0) + r.acc[c][n]; }); });
+  }
+  // from se to tak ka data (ek din ke liye dono same)
+  function sheetData(src, from, to){
     var G = {cust:{}, sup:{}, exp:{}};
-    var KEYS = ['sc','sb','rc','rb','pc','pb','ec','eb','baaki','tc','tb','tot'];
-    function blank(name){ var o = {name:name, acc:{sb:{}, rb:{}, pb:{}, eb:{}, tb:{}}}; KEYS.forEach(function(k){ o[k] = 0; }); return o; }
+    function inRange(d){ return d >= from && d <= to; }
     function get(g, name){
       name = String(name||'').trim() || '-';
       var k = name.toLowerCase();
       return G[g][k] || (G[g][k] = blank(name));
     }
     src.E.forEach(function(e){
-      if(e.date !== D) return;
+      if(!inRange(e.date)) return;
       var ch = e.ch === 'cash' ? 'c' : 'b';   // bank / cheque bhi UPI/Bank me
       var g = e.kind === 'Expense' ? 'exp' : ((e.kind==='Purchase' || e.kind==='Supplier') ? 'sup' : 'cust');
       var r = get(g, g === 'exp' ? (e.ref || e.party) : e.party);
@@ -24395,50 +24405,140 @@ function gsPick(k){
         r.acc.tb[an] = (r.acc.tb[an]||0) + e.inn - e.out;
       }
     });
-    src.invInfo.forEach(function(i){ if(i.date===D && i.due > 0.004) get('cust', i.party).baaki += i.due; });
-    src.purInfo.forEach(function(x){ var d = x.total - x.paid; if(x.date===D && d > 0.004) get('sup', x.party).baaki -= d; });
+    src.invInfo.forEach(function(i){ if(inRange(i.date) && i.due > 0.004) get('cust', i.party).baaki += i.due; });
+    src.purInfo.forEach(function(x){ var d = x.total - x.paid; if(inRange(x.date) && d > 0.004) get('sup', x.party).baaki -= d; });
 
-    var T = blank('TOTAL');
-    var bd = 'border:1px solid #ddd;padding:5px 6px;';
-    var stick = 'position:sticky;left:0;z-index:1;';   // side scroll me naam dikhta rahe
-    function accts(map){
-      if(!map) return '';
-      var h = Object.keys(map).filter(function(n){ return Math.abs(rnd(map[n])) >= 0.005; }).sort().map(function(n){
-        var v = rnd(map[n]), many = Object.keys(map).length > 1;
-        return '<div>' + (v < 0 ? 'se: ' : 'me: ') + esc(n) + (many ? ' ' + money(Math.abs(v)) : '') + '</div>';
-      }).join('');
-      return h ? '<div style="font-size:8px;font-weight:400;color:#555;white-space:normal;max-width:90px;margin-left:auto;">' + h + '</div>' : '';
-    }
-    function cells(r, bold){
+    var total = blank('GRAND TOTAL'), sections = [];
+    SECTIONS.forEach(function(g){
+      var keys = Object.keys(G[g[0]]).sort(); if(!keys.length) return;
+      var sub = blank(g[1] + ' Total');
+      var rows = keys.map(function(k){
+        var r = G[g[0]][k];
+        r.tc = r.sc + r.rc + r.pc + r.ec; r.tb = r.sb + r.rb + r.pb + r.eb; r.tot = r.tc + r.tb + r.baaki;
+        addInto(sub, r);
+        return r;
+      });
+      addInto(total, sub);
+      sections.push({label:g[1], rows:rows, sub:sub});
+    });
+    return {sections:sections, total:total};
+  }
+  function accNames(map){ return Object.keys(map||{}).filter(function(n){ return Math.abs(rnd(map[n])) >= 0.005; }).sort(); }
+  function accLines(map){
+    var names = accNames(map);
+    return names.map(function(n){
+      var v = rnd(map[n]);
+      return (v < 0 ? 'se: ' : 'me: ') + n + (Object.keys(map).length > 1 ? ' ' + money(Math.abs(v)) : '');
+    });
+  }
+  function sheetTable(data, forPdf){
+    var bd = 'border:1px solid #ddd;padding:5px ' + (forPdf ? '4px;' : '6px;');
+    var stick = forPdf ? '' : 'position:sticky;left:0;z-index:1;';   // side scroll me naam dikhta rahe
+    function cells(r, bold, bg){
       return KEYS.map(function(k){
         var v = rnd(r[k]), zero = Math.abs(v) < 0.005;
         var clr = zero ? '#bbb' : (v < 0 ? '#c62828' : '#2e7d32');
-        return '<td style="'+bd+'text-align:right;white-space:nowrap;color:'+clr+';'+(bold||k==='tot'?'font-weight:800;':'')+'">'+(zero ? '-' : (v < 0 ? '&minus;' : '') + money(Math.abs(v)))+accts(r.acc[k])+'</td>';
+        var acc = (bold || k==='tb' ? [] : accLines(r.acc[k])).map(function(t){ return '<div>' + esc(t) + '</div>'; }).join('');
+        if(acc) acc = '<div style="font-size:8px;font-weight:400;color:#555;white-space:normal;max-width:90px;margin-left:auto;">' + acc + '</div>';
+        return '<td style="'+bd+(bg?'background:'+bg+';':'')+'text-align:right;white-space:nowrap;color:'+clr+';'+(bold||k==='tot'?'font-weight:800;':'')+'">'+(zero ? '-' : (v < 0 ? '&minus;' : '') + money(Math.abs(v)))+acc+'</td>';
       }).join('');
     }
+    function line(r, bold, bg){
+      return '<tr><td style="'+bd+stick+'background:'+(bg||'#fff')+';min-width:80px;max-width:110px;word-break:break-word;'+(bold?'font-weight:800;':'')+'">'+esc(r.name)+'</td>'+cells(r, bold, bg)+'</tr>';
+    }
     var body = '';
-    [['cust','Customer'],['sup','Supplier'],['exp','Expense']].forEach(function(g){
-      var keys = Object.keys(G[g[0]]).sort(); if(!keys.length) return;
-      body += '<tr><td style="'+bd+stick+'background:#f3f1e8;font-weight:800;">'+g[1]+'</td><td colspan="12" style="'+bd+'background:#f3f1e8;"></td></tr>';
-      keys.forEach(function(k){
-        var r = G[g[0]][k];
-        r.tc = r.sc + r.rc + r.pc + r.ec; r.tb = r.sb + r.rb + r.pb + r.eb; r.tot = r.tc + r.tb + r.baaki;
-        KEYS.forEach(function(c){ T[c] += r[c]; });
-        Object.keys(r.acc).forEach(function(c){ Object.keys(r.acc[c]).forEach(function(n){ T.acc[c][n] = (T.acc[c][n]||0) + r.acc[c][n]; }); });
-        body += '<tr><td style="'+bd+stick+'background:#fff;min-width:80px;max-width:110px;word-break:break-word;">'+esc(r.name)+'</td>'+cells(r)+'</tr>';
-      });
+    data.sections.forEach(function(sec){
+      body += '<tr><td style="'+bd+stick+'background:#f3f1e8;font-weight:800;">'+sec.label+'</td><td colspan="12" style="'+bd+'background:#f3f1e8;"></td></tr>';
+      sec.rows.forEach(function(r){ body += line(r); });
+      body += line(sec.sub, true, '#eef5ee');   // har section ka apna total
     });
-    if(!body) body = '<tr><td colspan="13" style="'+bd+'color:#888;">Is din koi entry nahi</td></tr>';
+    if(!body) body = '<tr><td colspan="13" style="'+bd+'color:#888;">Koi entry nahi</td></tr>';
     var hd = 'style="'+bd+'background:#1a3a2a;color:#fff;text-align:center;white-space:nowrap;"';
     var sub = '<th '+hd+'>Cash</th><th '+hd+'>UPI/Bank</th>';
     var thead = '<tr><th rowspan="2" style="'+bd+stick+'background:#1a3a2a;color:#fff;text-align:left;">Naam</th>'
-      + '<th colspan="2" '+hd+'>Sale</th><th colspan="2" '+hd+'>Payment Receipt</th><th colspan="2" '+hd+'>Purchase / Supplier</th><th colspan="2" '+hd+'>Expense</th>'
+      + GROUPS.map(function(g){ return '<th colspan="2" '+hd+'>'+g+'</th>'; }).join('')
       + '<th rowspan="2" '+hd+'>Baaki</th><th colspan="3" '+hd+'>Total</th></tr>'
       + '<tr>'+sub+sub+sub+sub+sub+'<th '+hd+'>Kul</th></tr>';
-    return '<div style="'+BOX+'">'+head('&#128203; Din ki Sheet <span style="font-weight:400;font-size:10px;color:#888;">(side me scroll karein)</span>', '#b8962e')
-      + '<div style="overflow-x:auto;"><table id="dc-sheet" style="width:100%;border-collapse:separate;border-spacing:0;font-size:11px;'+F+'"><thead>'+thead+'</thead><tbody>'+body
-      + '<tr><td style="'+bd+stick+'background:#e8eaf6;font-weight:800;">TOTAL</td>'+cells(T, true).replace(/<td style="/g, '<td style="background:#e8eaf6;')+'</tr></tbody></table></div></div>';
+    return '<table id="'+(forPdf?'dc-pdf-table':'dc-sheet')+'" style="width:100%;border-collapse:separate;border-spacing:0;font-size:11px;'+F+'"><thead>'+thead+'</thead><tbody>'+body
+      + line(data.total, true, '#e8eaf6')+'</tbody></table>';
   }
+  function daySheet(src, D){
+    if(!TO) TO = D;
+    if(!FROM) FROM = D.slice(0,8) + '01';
+    var btn = 'class="btn btn-gold" style="padding:8px 12px;font-size:11px;"', inp = 'style="flex:1;min-width:120px;padding:7px;"';
+    var bar = '<div style="padding:8px 10px;border-bottom:1px solid var(--bdr);">'
+      + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><b style="font-size:12px;">Is din ('+pretty(D)+'):</b>'
+      + '<button '+btn+' onclick="dcSheetPDF(false)">PDF</button><button '+btn+' onclick="dcSheetExcel(false)">Excel</button></div>'
+      + '<div style="font-size:12px;font-weight:700;margin:8px 0 4px;">Custom date:</div>'
+      + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">'
+      + '<input type="date" id="dc-from" value="'+FROM+'" onchange="dcRange()" '+inp+'/><input type="date" id="dc-to" value="'+TO+'" onchange="dcRange()" '+inp+'/>'
+      + '<button '+btn+' onclick="dcSheetPDF(true)">PDF</button><button '+btn+' onclick="dcSheetExcel(true)">Excel</button></div></div>';
+    return '<div style="'+BOX+'">'+head('&#128203; Din ki Sheet <span style="font-weight:400;font-size:10px;color:#888;">(side me scroll karein)</span>', '#b8962e')
+      + bar + '<div style="overflow-x:auto;">' + sheetTable(sheetData(src, D, D), false) + '</div></div>';
+  }
+  window.dcRange = function(){ FROM = val('dc-from'); TO = val('dc-to'); };
+  // Export ke liye dates: custom = false -> jo din upar chuna hai
+  function exportDates(custom){
+    var from = custom ? val('dc-from') : CUR, to = custom ? val('dc-to') : CUR;
+    if(!from || !to){ showToast('From aur To dono date chunein'); return null; }
+    if(from > to){ showToast('From date, To date se pehle honi chahiye'); return null; }
+    return {from:from, to:to, title:(from===to ? pretty(from) : pretty(from)+' se '+pretty(to)), file:'Din_Sheet_'+(from===to ? from : from+'_to_'+to)};
+  }
+  window.dcSheetPDF = async function(custom){
+    var d = exportDates(custom); if(!d) return;
+    if(!window.html2canvas || !window.jspdf){ showToast('PDF library load nahi hui, internet check karein'); return; }
+    showToast('PDF ban rahi hai...');
+    var box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-9999px;top:0;width:1120px;background:#fff;';
+    box.innerHTML = '<div style="padding:12px;background:#fff;color:#111;width:1120px;box-sizing:border-box;'+F+'"><div style="font-size:18px;font-weight:800;">'+esc(S().biz || 'The Jeans House')+' &mdash; Din ki Sheet</div>'
+      + '<div style="font-size:12px;color:#555;margin-bottom:8px;">'+d.title+'</div>' + sheetTable(sheetData(collect(), d.from, d.to), true) + '</div>';
+    document.body.appendChild(box);
+    try{
+      var el = box.firstChild;
+      var canvas = await html2canvas(el, {scale:2, useCORS:true, backgroundColor:'#fff', logging:false, width:1120, windowWidth:1120});
+      var keep = _pdfKeepBlocks(el, canvas);
+      var pdf = new window.jspdf.jsPDF({orientation:'landscape', unit:'mm', format:'a4'});
+      var m = 6, imgW = pdf.internal.pageSize.getWidth() - m*2, pxmm = canvas.width / imgW;
+      var pageHpx = (pdf.internal.pageSize.getHeight() - m*2) * pxmm, off = 0, n = 0;
+      while(off < canvas.height - 1){
+        if(n++) pdf.addPage();
+        var sl = _pdfSliceH(keep, off, pageHpx, canvas.height);
+        var tc = document.createElement('canvas'); tc.width = canvas.width; tc.height = Math.ceil(sl);
+        tc.getContext('2d').drawImage(canvas, 0, off, canvas.width, sl, 0, 0, canvas.width, sl);
+        pdf.addImage(tc.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, imgW, sl / pxmm);
+        off += sl;
+      }
+      pdf.save(d.file + '.pdf');
+    }catch(err){ console.error('[DayClose] PDF', err); showToast('PDF nahi ban payi'); }
+    finally{ box.remove(); }
+  };
+  window.dcSheetExcel = function(custom){
+    var d = exportDates(custom); if(!d) return;
+    if(!window.XLSX){ showToast('Excel library load nahi hui, internet check karein'); return; }
+    var data = sheetData(collect(), d.from, d.to);
+    // Excel me account alag column me, taaki amount jud sake
+    var h1 = ['Naam'], h2 = [''], merges = [{s:{r:2,c:0}, e:{r:3,c:0}}];
+    function group(title, subs){ var c = h1.length; merges.push({s:{r:2,c:c}, e:{r:2,c:c+subs.length-1}}); subs.forEach(function(x, i){ h1.push(i ? '' : title); h2.push(x); }); }
+    GROUPS.forEach(function(g){ group(g, ['Cash','UPI/Bank','Account']); });
+    merges.push({s:{r:2,c:h1.length}, e:{r:3,c:h1.length}}); h1.push('Baaki'); h2.push('');
+    group('Total', ['Cash','UPI/Bank','Kul']);
+    function xr(r, isTotal){
+      function acc(k){ return isTotal ? '' : accLines(r.acc[k]).join(', '); }
+      var o = [r.name];
+      ['s','r','p','e'].forEach(function(p){ o.push(rnd(r[p+'c']), rnd(r[p+'b']), acc(p+'b')); });
+      o.push(rnd(r.baaki), rnd(r.tc), rnd(r.tb), rnd(r.tot));
+      return o;
+    }
+    var aoa = [[(S().biz || 'The Jeans House') + ' - Din ki Sheet'], [d.title], h1, h2];
+    data.sections.forEach(function(sec){ aoa.push([sec.label]); sec.rows.forEach(function(r){ aoa.push(xr(r)); }); aoa.push(xr(sec.sub, true)); });
+    aoa.push(xr(data.total, true));
+    var ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = merges;
+    ws['!cols'] = h2.map(function(x, i){ return {wch: i===0 ? 24 : (x==='Account' ? 22 : 12)}; });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Din Sheet');
+    XLSX.writeFile(wb, d.file + '.xlsx');
+  };
 
   // ---------- MAIN RENDER ----------
   window.renderDayClose = function(){
