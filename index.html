@@ -24618,6 +24618,45 @@ function gsPick(k){
 
     NAMES = [];
 
+    // --- ACCOUNT tally: chuni hui date par kis account me kitna gaya / aaya ---
+    var AC = {};
+    dayE.forEach(function(e){
+      if(e.ch === 'cash') return;   // UPI + bank + cheque
+      var nm = String(e.acct||'').trim() || 'Account nahi chuna';
+      var a = AC[nm] || (AC[nm] = {i:0, o:0, list:[]});
+      a.i += e.inn; a.o += e.out; a.list.push(e);
+    });
+    var names = Object.keys(AC).sort(), aIn = 0, aOut = 0, ah = '';
+    names.forEach(function(nm){
+      var a = AC[nm], net = rnd(a.i - a.o), none = nm === 'Account nahi chuna';
+      aIn += a.i; aOut += a.o;
+      ah += '<div style="border-bottom:3px solid #eee;">'
+        + '<div style="padding:9px 12px 4px;font-weight:800;font-size:13px;">&#127974; '+esc(nm)+'</div>'
+        + row('+ Account me aaya', money(a.i), {clr:'#2e7d32'})
+        + row('&minus; Account se gaya', money(a.o), {clr:'#c62828'})
+        + row('Net (aaya &minus; gaya)', (net < 0 ? '&minus;' : '') + money(Math.abs(net)), {bold:true, bg:'#e8eaf6', clr:'#1a237e'});
+      if(!none){   // bank app se milaan
+        var i = NAMES.push(nm) - 1;
+        var val0 = (saved && saved.accts && typeof saved.accts[nm]==='number') ? String(saved.accts[nm]) : '';
+        ah += '<div style="padding:8px 12px;"><label style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--mu);display:block;margin-bottom:4px;">Bank app ke hisab se us din ka net</label>'
+          + '<input type="number" step="0.01" inputmode="'+(net < 0 ? 'text' : 'decimal')+'" class="dc-act" id="dc-acct-'+i+'" data-exp="'+net+'" value="'+esc(val0)+'" oninput="dcLive()" placeholder="Bank statement dekh kar likhein" style="width:100%;padding:10px;border:1px solid var(--bdr);font-size:14px;'+F+'"/>'
+          + '<div id="dc-acct-'+i+'-d" style="margin-top:6px;font-size:12px;"></div></div>';
+      }
+      ah += '<details><summary style="padding:6px 12px;font-size:12px;cursor:pointer;color:#1a237e;font-weight:700;">Entries dekhein ('+a.list.length+')</summary>'
+        + a.list.map(function(e){
+            return '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 12px;border-top:1px solid #f1f1f1;font-size:11px;"><span><b>'+esc(e.kind)+'</b> &middot; '+esc(e.party||'-')+'</span><span style="white-space:nowrap;color:'+(e.inn >= e.out ? '#2e7d32' : '#c62828')+';">'+(e.inn >= e.out ? '+' : '&minus;')+money(Math.abs(e.inn - e.out))+'</span></div>';
+          }).join('')
+        + '</details></div>';
+    });
+    if(!names.length) ah = '<div style="padding:12px;font-size:12px;color:#888;">Is din koi UPI / Bank entry nahi</div>';
+    else {
+      var aNet = rnd(aIn - aOut);
+      ah += row('Sab account me aaya', money(aIn), {bold:true, clr:'#2e7d32'})
+         + row('Sab account se gaya', money(aOut), {bold:true, clr:'#c62828'})
+         + row('Sab account ka Net', (aNet < 0 ? '&minus;' : '') + money(Math.abs(aNet)), {bold:true, bg:'#e8eaf6', clr:'#1a237e'});
+    }
+    h += '<div style="'+BOX+'">'+head('&#127974; ACCOUNT Tally &mdash; '+pretty(D), '#1a237e')+ah+'</div>';
+
     // --- Overall + Save ---
     h += '<div id="dc-overall" style="margin-bottom:10px;"></div>';
     var admin = isAdmin();
